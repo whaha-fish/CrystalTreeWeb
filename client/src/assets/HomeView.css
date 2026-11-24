@@ -1,0 +1,373 @@
+/* 全域隱藏右側與下方滾動條 (仍可正常上下滾動) */
+html, body {
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE & Edge */
+  overflow-x: hidden;
+  background-color: #3a383e;
+}
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  display: none; /* Chrome, Safari, Opera */
+}
+
+.bg-dark-theme {
+  background-color: #3a383e;
+  min-height: 100vh;
+  padding-top: 64px; /* 預留給 fixed-top 導覽列的高度 */
+}
+
+/* 導覽列：永久固定在網頁最上方 */
+/* 導覽列：永久固定在網頁最上方，強制單排不換行 */
+.custom-navbar {
+  background-color: #2b292e;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  height: 64px;
+  z-index: 1040;
+  padding-left: clamp(8px, 2.5vw, 48px) !important;
+  padding-right: clamp(8px, 2.5vw, 48px) !important;
+}
+
+.custom-navbar .container-fluid {
+  flex-wrap: nowrap !important; /* 關鍵：強制所有元素維持在同一排 */
+  gap: clamp(4px, 1.5vw, 12px);
+  padding: 0;
+}
+
+.navbar-brand {
+  margin-right: 0 !important;
+  flex-shrink: 0;
+}
+
+.logo-box {
+  border: 1px solid #69d28c;
+  color: #69d28c;
+  padding: 2px clamp(5px, 1.2vw, 8px);
+  font-size: clamp(0.7rem, 2.2vw, 0.85rem);
+}
+
+.brand-title {
+  font-size: clamp(0.95rem, 3.2vw, 1.25rem);
+  white-space: nowrap;
+}
+
+.journey-btn {
+  background: linear-gradient(90deg, #d896b8, #e5b887);
+  color: #fff;
+  border: none;
+  border-radius: 20px;
+  padding: clamp(4px, 1vw, 6px) clamp(10px, 2.8vw, 18px);
+  font-size: clamp(0.72rem, 2.4vw, 0.95rem);
+  font-weight: 500;
+  white-space: nowrap; /* 按鈕文字不折行 */
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+.journey-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(229, 184, 135, 0.4);
+}
+
+.notice-icon {
+  width: clamp(22px, 5.5vw, 28px);
+  height: clamp(22px, 5.5vw, 28px);
+  padding: 0;
+  font-size: clamp(0.7rem, 2.2vw, 0.85rem);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mobile-notice-popover {
+  position: absolute;
+  top: 40px;
+  right: -20px;
+  width: 165px;
+  background: rgba(58, 56, 62, 0.96);
+  border: 1px solid #aaa;
+  color: #69d28c;
+  padding: 12px;
+  font-size: 0.85rem;
+  z-index: 1060;
+  border-radius: 4px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+}
+
+/* 首屏滿版大圖區塊 */
+/* 首屏滿版大圖區塊 */
+.hero-section {
+  height: calc(100vh - 64px);
+  min-height: 460px; /* 防止視窗高度壓扁時圖片被壓成細條 */
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate; /* 建立獨立圖層環境，防止 3D 元素掉到背景後方 */
+}
+
+.cylinder-stage {
+  position: relative;
+  width: 100%;
+  height: 82%;
+  perspective: 1800px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+
+.cylinder-carousel {
+  width: 72vw;
+  max-width: 960px;
+  height: 94%;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.8s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+.cylinder-item {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  left: 0;
+  top: 0;
+  backface-visibility: hidden;
+  cursor: pointer;
+}
+
+.slide-card {
+  width: 100%;
+  height: 100%;
+  background: #6c6a70;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 12px;
+  overflow: hidden;
+  position: relative;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+.slide-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.9;
+}
+
+.slide-caption {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.85));
+  padding: 36px 28px 34px; /* 底部多留空間給懸浮的 TimeBar */
+}
+
+/* 左右切換箭頭 */
+.arrow-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(43, 41, 46, 0.55);
+  backdrop-filter: blur(4px);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  font-size: 1.4rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 30;
+  transition: all 0.25s ease;
+}
+.arrow-btn:hover {
+  background: rgba(255, 255, 255, 0.25);
+  transform: translateY(-50%) scale(1.08);
+}
+.prev-arrow { left: 3vw; }
+.next-arrow { right: 3vw; }
+
+/* TimeBar：獨立浮在圖片圖層之上，透明度 50% 白色線條 */
+.time-bar-overlay {
+  position: absolute;
+  bottom: 5.5vh;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 68vw;
+  max-width: 900px; /* 新增這行：對齊大圖寬度 */
+  z-index: 30;
+  pointer-events: none;
+}
+.white-time-track {
+  width: 100%;
+  height: 4px;
+  background-color: rgba(255, 255, 255, 0.18);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.white-time-fill {
+  height: 100%;
+  background-color: rgba(255, 255, 255, 0.5); /* 透明度 50% 白色線條 */
+  transition: width 0.1s linear;
+}
+
+/* 滾動動畫與虛線連接效果 */
+.min-vh-50 { min-height: 55vh; }
+.connector-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+.dashed-path {
+  fill: none;
+  stroke: #8ab4f8;
+  stroke-width: 2;
+  stroke-dasharray: 6 6;
+  stroke-dashoffset: 500;
+  transition: stroke-dashoffset 1.5s ease-out;
+}
+.dashed-path.draw-active {
+  stroke-dashoffset: 0;
+}
+
+.floating-blue-title {
+  position: absolute;
+  left: -40px;
+  top: 40%;
+  font-size: 3.5rem;
+  font-weight: 700;
+  color: #6b8cce;
+  z-index: 3;
+  opacity: 0.3;
+  transform: translateY(30px) scale(1.1);
+  transition: all 0.9s ease-out;
+  pointer-events: none;
+}
+.floating-blue-title.scrolled-state {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.preview-box {
+  background-color: #6c6a70;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  height: 300px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  z-index: 2;
+}
+
+.function-tree {
+  position: relative;
+  padding-left: 24px;
+}
+.function-tree::before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 10px;
+  bottom: 10px;
+  border-left: 2px dashed rgba(255, 255, 255, 0.4);
+}
+.function-item {
+  position: relative;
+  padding: 10px 0;
+  cursor: pointer;
+  color: #ccc;
+  transition: color 0.2s, transform 0.2s;
+}
+.function-item:hover, .function-item.active {
+  color: #8ab4f8;
+  transform: translateX(6px);
+  font-weight: 600;
+}
+.node-dot {
+  position: absolute;
+  left: -21px;
+  top: 17px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #3a383e;
+  border: 2px solid #8ab4f8;
+}
+.function-item.active .node-dot {
+  background: #8ab4f8;
+}
+
+/* Sign In 彈窗 */
+.custom-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2000;
+}
+.custom-modal-box {
+  background: rgba(108, 106, 112, 0.95);
+  border: 1px solid #fff;
+  border-radius: 16px;
+  padding: 32px;
+  width: 90%;
+  max-width: 420px;
+  color: #fff;
+}
+
+.footer-section {
+  background-color: #2b292e;
+}
+
+/* 手機版 RWD 設定 */
+@media (max-width: 991px) {
+  /* 漢堡選單按鈕隨螢幕寬度等比縮小 */
+  .navbar-toggler {
+    padding: 3px 6px;
+    font-size: clamp(0.85rem, 2.8vw, 1.1rem);
+    flex-shrink: 0;
+  }
+
+  /* 手機版中間功能列間距縮小 */
+  .custom-navbar .d-flex.d-lg-none {
+    gap: clamp(4px, 1.5vw, 8px) !important;
+    margin-right: 4px !important;
+  }
+
+  .cylinder-carousel { width: 88vw; height: 74vh; }
+  .time-bar-overlay { width: 82vw; bottom: 7vh; }
+  .arrow-btn { width: 38px; height: 38px; font-size: 1.1rem; }
+  .prev-arrow { left: 2vw; }
+  .next-arrow { right: 2vw; }
+  .floating-blue-title { display: none; }
+
+  /* 手機版右上角浮動式漢堡選單 */
+  .mobile-floating-menu {
+    position: absolute;
+    top: 56px; /* 貼齊 Navbar 下緣 */
+    right: 0;
+    width: 150px;
+    background-color: rgba(43, 41, 46, 0.96);
+    border-left: 1px solid rgba(255, 255, 255, 0.15);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+    padding: 8px 0;
+    z-index: 1050;
+    box-shadow: -4px 8px 20px rgba(0, 0, 0, 0.5);
+  }
+  .mobile-floating-menu .nav-item {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    text-align: center;
+    padding: 4px 0;
+  }
+  .mobile-floating-menu .nav-item:last-child {
+    border-bottom: none;
+  }
+}

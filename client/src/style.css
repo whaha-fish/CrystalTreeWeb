@@ -1,0 +1,23 @@
+
+/* CrystalTreeWeb Global Style */
+
+:root {
+  font-family: Arial, sans-serif;
+  color: #302b3a;
+  background: #504e56;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background-color: #504e56;
+}
+
+button {
+  cursor: pointer;
+}

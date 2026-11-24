@@ -1,0 +1,3 @@
+終端機 1（啟動後端）：在根目錄執行 node server.js（或 nodemon server.js）。
+
+終端機 2（啟動前端）：進入 client 資料夾執行 npm run dev，然後打開瀏覽器看 http://localhost:5173。
