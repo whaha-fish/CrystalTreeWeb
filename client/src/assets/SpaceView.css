@@ -1,0 +1,224 @@
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Noto+Serif+TC:wght@400;600;700&display=swap');
+
+.space-page {
+  background-color: #111015;
+  color: #f4f3f8;
+  min-height: 100vh;
+  padding-top: 72px;
+  padding-bottom: 60px;
+}
+
+/* 頂部遊戲狀態 HUD 導覽列 */
+.space-hud-bar {
+  background-color: rgba(14, 13, 17, 0.92);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  height: 64px;
+  z-index: 1040;
+}
+
+.hud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 5px 14px;
+  border-radius: 20px;
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
+
+.hud-coin-pill {
+  background: rgba(229, 184, 135, 0.14);
+  border-color: rgba(229, 184, 135, 0.45);
+  color: #e5b887;
+  font-weight: 600;
+}
+
+/* 遊戲分頁切換列 */
+.game-nav-tabs {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.game-tab-btn {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #9e9ca8;
+  padding: 9px 20px;
+  border-radius: 999px;
+  font-family: 'Noto Serif TC', serif;
+  font-size: 0.95rem;
+  white-space: nowrap;
+  transition: all 0.25s ease;
+  cursor: pointer;
+}
+
+.game-tab-btn:hover {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.game-tab-btn.active {
+  background: linear-gradient(90deg, rgba(105, 210, 140, 0.2), rgba(229, 184, 135, 0.2));
+  border-color: #69d28c;
+  color: #69d28c;
+  font-weight: 600;
+}
+
+/* 時光屋生態玻璃罩培養槽 */
+.terrarium-card {
+  background: linear-gradient(160deg, #1b1923, #131218);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 20px;
+  padding: 28px 24px;
+  text-align: center;
+  position: relative;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+  transition: transform 0.3s ease, border-color 0.3s ease;
+}
+
+.terrarium-card.is-ready {
+  border-color: rgba(105, 210, 140, 0.65);
+  box-shadow: 0 0 30px rgba(105, 210, 140, 0.18);
+}
+
+.dome-visual {
+  width: 150px;
+  height: 170px;
+  margin: 0 auto 18px;
+  border-radius: 75px 75px 16px 16px;
+  background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.08), rgba(10, 10, 14, 0.85));
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.terrarium-card.is-ready .dome-visual {
+  animation: pulseGlow 2s infinite ease-in-out;
+}
+
+@keyframes pulseGlow {
+  0%, 100% { box-shadow: 0 0 15px rgba(105, 210, 140, 0.25); }
+  50% { box-shadow: 0 0 32px rgba(105, 210, 140, 0.55); }
+}
+
+.growth-bar-track {
+  width: 100%;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  overflow: hidden;
+  margin: 12px 0;
+}
+
+.growth-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #69d28c, #e5b887);
+  transition: width 0.4s linear;
+}
+
+/* 播種選擇清單卡片 */
+.seed-option-card {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  transition: all 0.2s ease;
+}
+
+.seed-option-card:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: #e5b887;
+}
+
+.harvest-btn {
+  background: linear-gradient(90deg, #69d28c, #4fb372);
+  color: #0b0a0e;
+  font-weight: 700;
+  border: none;
+  border-radius: 20px;
+  padding: 8px 24px;
+  transition: transform 0.2s;
+}
+.harvest-btn:hover {
+  transform: scale(1.04);
+}
+/* =========================================
+   專屬創作畫廊與裱框展示樣式
+   ========================================= */
+.art-frame-card {
+  background: linear-gradient(145deg, #1e1c26, #141319);
+  border: 1px solid rgba(229, 184, 135, 0.25);
+  border-radius: 14px;
+  padding: 14px;
+  cursor: pointer;
+  transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.art-frame-card:hover {
+  transform: translateY(-6px);
+  border-color: #e5b887;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.7);
+}
+
+.art-matting-box {
+  background-color: #0d0c10;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.art-matting-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+.upload-drop-zone {
+  border: 1.5px dashed rgba(229, 184, 135, 0.45);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  padding: 20px;
+  text-align: center;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+.upload-drop-zone:hover {
+  background: rgba(229, 184, 135, 0.08);
+  border-color: #e5b887;
+}
+
+.upload-preview-img {
+  max-height: 180px;
+  max-width: 100%;
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.score-preview-box {
+  background: rgba(105, 210, 140, 0.1);
+  border: 1px solid rgba(105, 210, 140, 0.35);
+  border-radius: 10px;
+  padding: 12px 16px;
+}

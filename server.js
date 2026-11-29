@@ -3,24 +3,23 @@ const express = require('express');
 const mongoose = require('mongoose');
 const path = require('path');
 const authRoutes = require('./routes/auth');
+const spaceRoutes = require('./routes/space');
+const galleryRoutes = require('./routes/gallery');
 
 const app = express();
 app.use(express.json());
 
-// 連接 MongoDB 資料庫
 mongoose.connect(process.env.MONGO_URI)
   .then(() => console.log('✅ MongoDB 資料庫連線成功！'))
   .catch((err) => console.error('❌ MongoDB 連線失敗：', err.message));
 
-// 掛載會員認證 API
+// 開放存取上傳的畫作圖片
+app.use('/uploads', express.static(path.join(__dirname, 'public/uploads')));
+
 app.use('/api/auth', authRoutes);
+app.use('/api/space', spaceRoutes);
+app.use('/api/gallery', galleryRoutes);
 
-// 測試 API
-app.get('/api/test', (req, res) => {
-  res.json({ message: '時光屋後端 API 運作正常！' });
-});
-
-// 托管打包後的前端靜態檔案
 app.use(express.static(path.join(__dirname, 'client/dist')));
 app.get('/{*splat}', (req, res) => {
   res.sendFile(path.join(__dirname, 'client/dist/index.html'));
