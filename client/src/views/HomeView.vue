@@ -1,15 +1,74 @@
 <template>
-  <div class="crystal-app bg-dark-theme text-light">
-    <!-- 導覽列：使用 fixed-top 永久固定在網頁最上方 -->
+  <div class="crystal-app bg-dark-theme text-light" @mousemove="handleMouseSparkle">
+    <!-- 1. 水晶樹生長 Loading 幕簾 (0% -> 100% 長出水晶 -> 飛入成為左上角 Logo) -->
+    <div v-if="isLoading" ref="loadingCurtain" class="loading-curtain">
+      <div class="loading-tree-wrapper">
+        <svg ref="loadingTreeRef" class="loading-tree-svg" viewBox="0 0 120 120">
+          <!-- 光禿樹幹與枝幹 -->
+          <g stroke="#b8b5c4" stroke-linecap="round" stroke-linejoin="round" fill="none">
+            <path d="M60 106 L60 56" stroke-width="5" />
+            <path d="M52 106 Q60 100 68 106" stroke-width="3.5" />
+            <path d="M60 76 L34 54" stroke-width="3.5" />
+            <path d="M46 64 L36 42" stroke-width="2.2" />
+            <path d="M60 70 L88 48" stroke-width="3.5" />
+            <path d="M74 59 L86 38" stroke-width="2.2" />
+            <path d="M60 58 L48 32" stroke-width="2.8" />
+            <path d="M60 58 L72 30" stroke-width="2.8" />
+            <path d="M60 56 L60 22" stroke-width="3" />
+          </g>
+
+          <!-- 隨百分比 (0~100%) 逐一長出的發光水晶 -->
+          <g
+            v-for="(c, idx) in treeCrystals"
+            :key="idx"
+            class="crystal-node"
+            :style="getCrystalStyle(c.threshold)"
+          >
+            <polygon
+              :points="c.points"
+              :fill="c.color"
+              :style="{ filter: `drop-shadow(0 0 6px ${c.color})` }"
+            />
+          </g>
+        </svg>
+      </div>
+
+      <div ref="loadingTextGroup" class="text-center">
+        <div class="loading-brand">時 光 屋</div>
+        <div class="loading-counter">{{ loadingPercent }}%</div>
+        <div class="loading-line-track mx-auto">
+          <div class="loading-line-fill" :style="{ width: loadingPercent + '%' }"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. 奇幻星塵 Sparkle 滑鼠粒子層 -->
+    <div ref="sparkleLayer" class="sparkle-layer"></div>
+
+    <!-- 3. 永久固定導覽列 -->
     <nav class="navbar navbar-expand-lg navbar-dark fixed-top custom-navbar px-3 px-lg-5">
       <div class="container-fluid position-relative">
-        <!-- Logo -->
         <a class="navbar-brand d-flex align-items-center gap-2" href="#home">
-          <span class="logo-box">Logo</span>
+          <!-- 導覽列 Logo 目標位置：接收 Loading 飛入的水晶樹 -->
+          <span ref="navLogoRef" class="logo-box">
+            <svg class="brand-tree-svg" viewBox="0 0 120 120">
+              <g stroke="#b8b5c4" stroke-linecap="round" stroke-linejoin="round" fill="none">
+                <path d="M60 106 L60 56" stroke-width="6" />
+                <path d="M60 76 L34 54" stroke-width="4" />
+                <path d="M60 70 L88 48" stroke-width="4" />
+                <path d="M60 58 L48 32" stroke-width="3.5" />
+                <path d="M60 58 L72 30" stroke-width="3.5" />
+                <path d="M60 56 L60 22" stroke-width="3.5" />
+              </g>
+              <g v-for="(c, idx) in treeCrystals" :key="idx">
+                <polygon :points="c.points" :fill="c.color" />
+              </g>
+            </svg>
+          </span>
           <span class="brand-title">時光屋</span>
         </a>
 
-        <!-- 手機版：固定在上排的主要功能按鈕 -->
+        <!-- 手機版按鈕 -->
         <div class="d-flex d-lg-none align-items-center gap-2 ms-auto me-2">
           <button @click="startJourney" class="btn journey-btn btn-sm">Start Your Journey</button>
           <div class="position-relative">
@@ -21,57 +80,87 @@
           <button class="btn btn-link text-light text-decoration-none p-0 ms-1" title="切換語系">🌐</button>
         </div>
 
-        <!-- 漢堡選單按鈕 -->
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
           <span class="navbar-toggler-icon"></span>
         </button>
 
-        <!-- 導覽連結 (手機版為右上角懸浮下拉，不佔整體空間) -->
         <div class="collapse navbar-collapse mobile-floating-menu" id="mainNav">
           <ul class="navbar-nav mx-auto gap-lg-4">
-            <li class="nav-item d-lg-none"><a class="nav-link" href="#" @click.prevent="showSignInModal = true">Sign in</a></li>
+            <!-- 手機版選單內的登入/登出項目 -->
+            <li v-if="!currentUser" class="nav-item d-lg-none">
+              <a class="nav-link" href="#" @click.prevent="openAuthModal('login')">Sign in</a>
+            </li>
+            <li v-else class="nav-item d-lg-none">
+              <a class="nav-link text-warning" href="#" @click.prevent="handleLogout">
+                {{ currentUser.username }} (✦ {{ currentUser.coins }}) · 登出
+              </a>
+            </li>
+
             <li class="nav-item"><a class="nav-link" href="#about">About</a></li>
             <li class="nav-item"><a class="nav-link" href="#functions">Function</a></li>
             <li class="nav-item"><a class="nav-link" href="#contact">Contact</a></li>
           </ul>
 
-          <!-- 電腦版右側按鈕 -->
+          <!-- 電腦版右側按鈕區 -->
           <div class="d-none d-lg-flex align-items-center gap-3">
             <button class="btn btn-link text-light text-decoration-none p-0" title="切換語系">🌐</button>
-            <button @click="showSignInModal = true" class="btn btn-link text-light text-decoration-none">Sign in</button>
+
+            <!-- 未登入顯示 Sign in -->
+            <template v-if="!currentUser">
+              <button @click="openAuthModal('login')" class="btn btn-link text-light text-decoration-none">Sign in</button>
+            </template>
+
+            <!-- 已登入顯示會員名稱、點數與登出 -->
+            <template v-else>
+              <span class="user-coin-badge" title="目前擁有的虛擬點數">
+                <span>{{ currentUser.username }}</span>
+                <span>✦ {{ currentUser.coins }}</span>
+              </span>
+              <button @click="handleLogout" class="btn btn-link text-secondary text-decoration-none small p-0">登出</button>
+            </template>
+
             <button @click="startJourney" class="btn journey-btn">Start Your Journey</button>
           </div>
         </div>
       </div>
     </nav>
 
-    <!-- 區塊一：滿版 3D 圓柱體輪播主視覺 -->
-    <section id="home" class="hero-section">
-      <div class="cylinder-stage" @mouseenter="pauseAutoPlay" @mouseleave="resumeAutoPlay">
-        <div class="cylinder-carousel" :style="carouselStyle">
-          <div 
-            v-for="(slide, index) in slides" 
-            :key="index"
-            class="cylinder-item"
-            :style="getSlideStyle(index)"
-            @click="goToSlide(index)"
+    <!-- 區塊一：無縫循環可拖曳大圖展示軌道 -->
+    <section id="home" class="showcase-hero">
+      <div
+        ref="viewportRef"
+        class="showcase-viewport"
+        @mousedown="onDragStart"
+        @touchstart.passive="onDragStart"
+        @mouseenter="pauseAutoPlay"
+        @mouseleave="resumeAutoPlay"
+      >
+        <div ref="trackRef" class="showcase-track" :class="{ 'no-transition': isResettingLoop }">
+          <div
+            v-for="(slide, vIdx) in loopedSlides"
+            :key="vIdx"
+            class="showcase-slide"
+            :class="{ 'is-active': virtualIndex === vIdx }"
+            @click="handleCardClick(vIdx)"
           >
-            <div class="slide-card">
+            <div class="showcase-card">
               <img :src="slide.img" :alt="slide.title" />
-              <div class="slide-caption">
-                <h3 class="mb-2">{{ slide.title }}</h3>
-                <p class="mb-0 text-light-75">{{ slide.desc }}</p>
+              <div class="showcase-caption">
+                <div>
+                  <div class="showcase-index-tag">0{{ slide.realIndex + 1 }} / 0{{ slides.length }}</div>
+                  <h3 class="showcase-title">{{ slide.title }}</h3>
+                  <p class="mb-0 text-light-75">{{ slide.desc }}</p>
+                </div>
+                <span class="drag-hint-pill d-none d-md-inline-block">Drag or Click</span>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- 左右箭頭切換 -->
-        <button class="arrow-btn prev-arrow" @click="prevSlide" aria-label="上一張">&#10094;</button>
-        <button class="arrow-btn next-arrow" @click="nextSlide" aria-label="下一張">&#10095;</button>
+        <button class="arrow-btn prev-arrow" @click.stop="prevSlide" aria-label="上一張">&#10094;</button>
+        <button class="arrow-btn next-arrow" @click.stop="nextSlide" aria-label="下一張">&#10095;</button>
       </div>
 
-      <!-- TimeBar：獨立置於 3D 舞台外，浮在圖片圖層之上，50% 透明白色線條 -->
       <div class="time-bar-overlay">
         <div class="white-time-track">
           <div class="white-time-fill" :style="{ width: progressWidth + '%' }"></div>
@@ -79,93 +168,155 @@
       </div>
     </section>
 
-    <!-- 區塊二：About -->
-    <section id="about" ref="aboutSection" class="scroll-section py-5">
-      <div class="container position-relative">
-        <svg class="connector-svg d-none d-lg-block" viewBox="0 0 1000 300" preserveAspectRatio="none">
-          <path d="M 120 40 L 420 160" class="dashed-path" :class="{ 'draw-active': aboutVisible }" />
-        </svg>
+    <div class="editorial-spacer"></div>
 
-        <div class="row align-items-center min-vh-50">
-          <div class="col-lg-5 mb-4 mb-lg-0">
-            <h3 class="section-heading" :class="{ 'highlight-text': aboutVisible }">About</h3>
-            <p class="text-secondary mt-3 lh-lg">
-              歡迎來到「時光屋」。這是一個結合創作展示與療癒養成的個人空間。在這裡，你可以上傳自己的繪畫作品，並在時光屋中培育神秘的水晶與發光菌類，累積點數打造專屬的 3D 房間。
+    <!-- 區塊二：About (右側滑入中央 100% 透明度 -> 歸位 -> 打字機) -->
+    <section id="about" ref="aboutSection" class="editorial-section">
+      <div class="container">
+        <div class="row align-items-center">
+          <div class="col-lg-5 mb-5 mb-lg-0">
+            <h2 ref="aboutTitle" class="editorial-display-title">About</h2>
+            <p class="about-desc-text mt-4">
+              {{ displayedAboutText }}<span v-if="aboutTypingActive" class="typing-cursor">|</span>
             </p>
           </div>
 
-          <div class="col-lg-7 position-relative">
-            <h2 class="floating-blue-title" :class="{ 'scrolled-state': aboutVisible }">About</h2>
-            <div class="preview-box">
-              <span class="text-muted">網站世界觀與概念展示圖</span>
+          <div class="col-lg-6 offset-lg-1">
+            <div ref="aboutBox" class="preview-box">
+              <span class="text-secondary">網站世界觀與概念展示圖</span>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 區塊三：Functions -->
-    <section id="functions" ref="funcSection" class="scroll-section py-5">
-      <div class="container position-relative">
-        <svg class="connector-svg d-none d-lg-block" viewBox="0 0 1000 350" preserveAspectRatio="none">
-          <path d="M 150 40 L 420 150" class="dashed-path" :class="{ 'draw-active': funcVisible }" />
-        </svg>
+    <div class="editorial-spacer"></div>
 
-        <div class="row align-items-center min-vh-50">
-          <div class="col-lg-5 mb-4 mb-lg-0">
-            <h3 class="section-heading" :class="{ 'highlight-text': funcVisible }">Functions</h3>
+    <!-- 區塊三：Functions (虛線隨內容出現 + 繼續往下滑自動輪流展示每個功能內容) -->
+    <section id="functions" ref="funcSection" class="editorial-section">
+      <div class="container">
+        <div class="row align-items-center">
+          <div class="col-lg-5 mb-5 mb-lg-0">
+            <h2 ref="funcTitle" class="editorial-display-title">Functions</h2>
             <ul class="function-tree list-unstyled mt-4">
-              <li 
-                v-for="(fn, index) in functionList" 
+              <!-- 動態延伸的垂直虛線 -->
+              <div ref="funcTreeLine" class="function-tree-line"></div>
+
+              <li
+                v-for="(fn, index) in functionList"
                 :key="index"
                 class="function-item"
-                :class="{ active: activeFuncIndex === index }"
+                :class="{ active: activeFuncIndex === index, 'opacity-0': displayedFuncTitles[index].length === 0 }"
                 @click="activeFuncIndex = index"
               >
                 <span class="node-dot"></span>
-                <span class="fn-title">{{ fn.title }}</span>
+                <span class="fn-title">
+                  {{ displayedFuncTitles[index] }}<span v-if="activeTypingFuncIdx === index" class="typing-cursor">|</span>
+                </span>
               </li>
             </ul>
           </div>
 
-          <div class="col-lg-7 position-relative">
-            <h2 class="floating-blue-title" :class="{ 'scrolled-state': funcVisible }">Functions</h2>
-            <div class="preview-box flex-column p-4 text-center">
-              <h4 class="text-info mb-3">{{ functionList[activeFuncIndex].title }}</h4>
-              <p class="text-light-50">{{ functionList[activeFuncIndex].detail }}</p>
-              <small class="text-muted mt-auto">(Click left menu or image to see details)</small>
+          <div class="col-lg-6 offset-lg-1">
+            <div ref="funcBox" class="preview-box flex-column p-4 text-center">
+              <!-- 加上 :key="activeFuncIndex" 讓每次往下滑切換項目時都播放平滑進場動畫 -->
+              <div :key="activeFuncIndex" class="func-detail-switch">
+                <div class="func-step-badge">0{{ activeFuncIndex + 1 }} / 0{{ functionList.length }}</div>
+                <h4 class="text-warning mb-3" style="font-family: 'Cormorant Garamond', serif; font-size: 1.9rem;">
+                  {{ functionList[activeFuncIndex].title }}
+                </h4>
+                <p class="text-light-50 px-lg-4 lh-lg">{{ functionList[activeFuncIndex].detail }}</p>
+              </div>
+              <small class="text-secondary mt-auto">(Scroll down or click left menu to switch features)</small>
             </div>
           </div>
         </div>
       </div>
     </section>
 
+    <div class="editorial-spacer"></div>
+
     <!-- 區塊四：Contact Footer -->
-    <footer id="contact" class="footer-section py-5 mt-5">
+    <footer id="contact" class="footer-section">
       <div class="container">
-        <h4 class="mb-3">Contact</h4>
-        <div class="ps-3 text-secondary">
+        <h3 class="mb-4" style="font-family: 'Cormorant Garamond', serif; font-size: 2.4rem;">Contact</h3>
+        <div class="ps-2 text-secondary lh-lg">
           <p class="mb-2">Threads: @crystaltree_web</p>
           <p class="mb-0">e-mails: contact@crystaltree.example.com</p>
         </div>
       </div>
     </footer>
 
-    <!-- Sign In 彈窗 -->
+    <!-- Sign In 視窗 -->
+    <!-- Sign In / Register 會員認證彈窗 -->
     <div v-if="showSignInModal" class="custom-modal-backdrop" @click.self="showSignInModal = false">
       <div class="custom-modal-box">
         <button class="btn-close btn-close-white float-end" @click="showSignInModal = false"></button>
-        <h3 class="text-center mb-4">Sign In</h3>
-        <form @submit.prevent="handleLogin">
+
+        <!-- 登入 / 註冊分頁切換 -->
+        <div class="auth-tabs mt-2">
+          <button
+            type="button"
+            class="auth-tab-btn"
+            :class="{ active: authMode === 'login' }"
+            @click="switchAuthMode('login')"
+          >
+            Sign In 登入
+          </button>
+          <button
+            type="button"
+            class="auth-tab-btn"
+            :class="{ active: authMode === 'register' }"
+            @click="switchAuthMode('register')"
+          >
+            Register 註冊
+          </button>
+        </div>
+
+        <!-- 提示與錯誤訊息 -->
+        <div v-if="authNotice" class="auth-alert auth-alert-info">{{ authNotice }}</div>
+        <div v-if="authError" class="auth-alert auth-alert-error">{{ authError }}</div>
+
+        <form @submit.prevent="handleAuthSubmit">
+          <!-- 僅在「註冊」模式顯示使用者名稱欄位 -->
+          <div v-if="authMode === 'register'" class="mb-3">
+            <label class="form-label small text-light-75">旅人名稱 (Username)</label>
+            <input
+              type="text"
+              v-model="authForm.username"
+              placeholder="例如：星光培育師"
+              class="form-control bg-dark text-light border-secondary"
+              required
+            />
+          </div>
+
           <div class="mb-3">
-            <label class="form-label small">電子信箱 / 帳號</label>
-            <input type="email" v-model="loginForm.email" class="form-control bg-dark text-light border-secondary" required />
+            <label class="form-label small text-light-75">電子信箱 (Email)</label>
+            <input
+              type="email"
+              v-model="authForm.email"
+              placeholder="name@example.com"
+              class="form-control bg-dark text-light border-secondary"
+              required
+            />
           </div>
+
           <div class="mb-4">
-            <label class="form-label small">密碼</label>
-            <input type="password" v-model="loginForm.password" class="form-control bg-dark text-light border-secondary" required />
+            <label class="form-label small text-light-75">密碼 (Password)</label>
+            <input
+              type="password"
+              v-model="authForm.password"
+              placeholder="請輸入密碼"
+              minlength="6"
+              class="form-control bg-dark text-light border-secondary"
+              required
+            />
           </div>
-          <button type="submit" class="btn journey-btn w-100 py-2">登入時光屋</button>
+
+          <button type="submit" class="btn journey-btn w-100 py-2" :disabled="isSubmitting">
+            <span v-if="isSubmitting">處理中...</span>
+            <span v-else>{{ authMode === 'login' ? '進入時光屋' : '建立帳號並領取 100 點數' }}</span>
+          </button>
         </form>
       </div>
     </div>
@@ -173,82 +324,361 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+
+gsap.registerPlugin(ScrollTrigger);
 
 const router = useRouter();
 
-const showMobileNotice = ref(false);
-const showSignInModal = ref(false);
-const loginForm = ref({ email: '', password: '' });
-const windowWidth = ref(window.innerWidth);
+// ==========================================
+// 1. 水晶樹生長 Loading 幕簾 (0% -> 100% -> 飛入 Logo)
+// ==========================================
+const isLoading = ref(true);
+const loadingPercent = ref(0);
+const loadingCurtain = ref(null);
+const loadingTreeRef = ref(null);
+const loadingTextGroup = ref(null);
+const navLogoRef = ref(null);
 
-const slides = ref([
-  { title: '專屬創作畫廊', desc: '上傳你的繪畫作品，系統將依據完整度發放點數', img: 'https://picsum.photos/1200/720?random=1' },
-  { title: '神秘時光屋', desc: '培育發光水晶與稀有菌類，定時採收賺取資源', img: 'https://picsum.photos/1200/720?random=2' },
-  { title: '3D 療癒空間', desc: '使用點數兌換家具，自由旋轉擺設你的房間', img: 'https://picsum.photos/1200/720?random=3' },
-  { title: '空間擴建計畫', desc: '解鎖更大坪數，展示更多收藏與畫作', img: 'https://picsum.photos/1200/720?random=4' }
-]);
+const treeCrystals = [
+  { threshold: 12, color: '#69d28c', points: '34,46 39,54 34,62 29,54' },
+  { threshold: 25, color: '#e5b887', points: '88,40 93,48 88,56 83,48' },
+  { threshold: 38, color: '#d896b8', points: '36,34 40,42 36,49 32,42' },
+  { threshold: 50, color: '#8ab4f8', points: '86,30 90,38 86,45 82,38' },
+  { threshold: 62, color: '#69d28c', points: '48,23 53,32 48,40 43,32' },
+  { threshold: 74, color: '#d896b8', points: '72,21 77,30 72,38 67,30' },
+  { threshold: 85, color: '#e5b887', points: '60,11 66,22 60,32 54,22' },
+  { threshold: 94, color: '#8ab4f8', points: '60,42 64,49 60,56 56,49' }
+];
 
-const activeIndex = ref(0);
-const currentAngle = ref(0);
-const progressWidth = ref(0);
-let timer = null;
-
-// 計算圓柱半徑
-const cylinderRadius = computed(() => {
-  const total = slides.value.length;
-  const rawWidth = windowWidth.value >= 992 ? windowWidth.value * 0.72 : windowWidth.value * 0.88;
-  const cardWidth = Math.min(rawWidth, 960);
-  return Math.round((cardWidth / 2) / Math.tan(Math.PI / total)) + 20;
-});
-
-// 關鍵修正：先將整座圓柱往 Z 軸後方退一個半徑，讓正面圖片永遠貼齊 Z=0 平面，滾動時絕不穿幫
-const carouselStyle = computed(() => ({
-  transform: `translateZ(-${cylinderRadius.value}px) rotateY(${currentAngle.value}deg)`
-}));
-
-const getSlideStyle = (index) => {
-  const total = slides.value.length;
-  const angle = (360 / total) * index;
+const getCrystalStyle = (threshold) => {
+  const grown = loadingPercent.value >= threshold;
   return {
-    transform: `rotateY(${angle}deg) translateZ(${cylinderRadius.value}px)`
+    transform: grown ? 'scale(1)' : 'scale(0)',
+    opacity: grown ? 1 : 0
   };
 };
 
-const handleResize = () => {
-  windowWidth.value = window.innerWidth;
+const runIntroLoader = () => {
+  const counterObj = { val: 0 };
+  gsap.to(counterObj, {
+    val: 100,
+    duration: 2.0,
+    ease: 'power2.inOut',
+    onUpdate: () => {
+      loadingPercent.value = Math.round(counterObj.val);
+    },
+    onComplete: () => {
+      if (loadingTreeRef.value && navLogoRef.value && loadingCurtain.value) {
+        const treeRect = loadingTreeRef.value.getBoundingClientRect();
+        const logoRect = navLogoRef.value.getBoundingClientRect();
+
+        const deltaX = (logoRect.left + logoRect.width / 2) - (treeRect.left + treeRect.width / 2);
+        const deltaY = (logoRect.top + logoRect.height / 2) - (treeRect.top + treeRect.height / 2);
+        const targetScale = (logoRect.width - 6) / treeRect.width;
+
+        const tl = gsap.timeline({
+          onComplete: () => {
+            isLoading.value = false;
+            ScrollTrigger.refresh();
+          }
+        });
+
+        tl.to(loadingTextGroup.value, { opacity: 0, y: 12, duration: 0.35, ease: 'power2.in' })
+          .to(
+            loadingTreeRef.value,
+            {
+              x: deltaX,
+              y: deltaY,
+              scale: targetScale,
+              duration: 0.85,
+              ease: 'power3.inOut'
+            },
+            '<'
+          )
+          .to(
+            loadingCurtain.value,
+            {
+              backgroundColor: 'rgba(11, 10, 14, 0)',
+              duration: 0.65,
+              ease: 'power2.out'
+            },
+            '-=0.45'
+          );
+      } else {
+        isLoading.value = false;
+      }
+    }
+  });
 };
 
-const nextSlide = () => {
-  activeIndex.value = (activeIndex.value + 1) % slides.value.length;
-  currentAngle.value -= 360 / slides.value.length;
-  progressWidth.value = 0;
+// ==========================================
+// 2. 奇幻星塵 Sparkle 滑鼠互動粒子系統
+// ==========================================
+const sparkleLayer = ref(null);
+let lastSparkleTime = 0;
+const sparkleColors = ['#69d28c', '#e5b887', '#d896b8', '#8ab4f8', '#ffffff'];
+
+const handleMouseSparkle = (e) => {
+  const now = performance.now();
+  if (now - lastSparkleTime < 28) return;
+  lastSparkleTime = now;
+
+  if (!sparkleLayer.value) return;
+
+  const star = document.createElement('span');
+  star.className = 'fantasy-sparkle';
+  const size = gsap.utils.random(6, 15);
+  const color = sparkleColors[Math.floor(Math.random() * sparkleColors.length)];
+
+  star.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${color}">
+    <path d="M12 0L14.8 9.2L24 12L14.8 14.8L12 24L9.2 14.8L0 12L9.2 9.2L12 0Z"/>
+  </svg>`;
+  star.style.filter = `drop-shadow(0 0 6px ${color})`;
+  sparkleLayer.value.appendChild(star);
+
+  const startX = e.clientX - size / 2;
+  const startY = e.clientY - size / 2;
+
+  gsap.fromTo(
+    star,
+    { x: startX, y: startY, scale: 0, rotation: 0, opacity: 1 },
+    {
+      x: startX + gsap.utils.random(-36, 36),
+      y: startY + gsap.utils.random(15, 55),
+      scale: gsap.utils.random(0.8, 1.3),
+      rotation: gsap.utils.random(-140, 140),
+      opacity: 0,
+      duration: gsap.utils.random(0.75, 1.25),
+      ease: 'power2.out',
+      onComplete: () => star.remove()
+    }
+  );
 };
 
-const prevSlide = () => {
-  activeIndex.value = (activeIndex.value - 1 + slides.value.length) % slides.value.length;
-  currentAngle.value += 360 / slides.value.length;
-  progressWidth.value = 0;
+// ==========================================
+// 3. 會員登入與註冊狀態 (串接後端 API 與 MongoDB)
+// ==========================================
+const showMobileNotice = ref(false);
+const showSignInModal = ref(false);
+const authMode = ref('login');
+const isSubmitting = ref(false);
+const authError = ref('');
+const authNotice = ref('');
+const currentUser = ref(null);
+
+const authForm = ref({
+  username: '',
+  email: '',
+  password: ''
+});
+
+const openAuthModal = (mode = 'login', notice = '') => {
+  authMode.value = mode;
+  authError.value = '';
+  authNotice.value = notice;
+  showSignInModal.value = true;
 };
 
-const goToSlide = (index) => {
-  const diff = index - activeIndex.value;
-  activeIndex.value = index;
-  currentAngle.value -= diff * (360 / slides.value.length);
-  progressWidth.value = 0;
+const switchAuthMode = (mode) => {
+  authMode.value = mode;
+  authError.value = '';
+  authNotice.value = '';
 };
+
+const handleAuthSubmit = async () => {
+  isSubmitting.value = true;
+  authError.value = '';
+
+  const endpoint = authMode.value === 'login' ? '/api/auth/login' : '/api/auth/register';
+  const payload =
+    authMode.value === 'login'
+      ? { email: authForm.value.email, password: authForm.value.password }
+      : { username: authForm.value.username, email: authForm.value.email, password: authForm.value.password };
+
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      authError.value = data.message || '操作失敗，請檢查輸入資料';
+      return;
+    }
+
+    localStorage.setItem('crystaltree_token', data.token);
+    localStorage.setItem('crystaltree_user', JSON.stringify(data.user));
+    currentUser.value = data.user;
+
+    authForm.value = { username: '', email: '', password: '' };
+    showSignInModal.value = false;
+  } catch (err) {
+    authError.value = '無法連線至伺服器，請確認後端已啟動';
+  } finally {
+    isSubmitting.value = false;
+  }
+};
+
+const handleLogout = () => {
+  localStorage.removeItem('crystaltree_token');
+  localStorage.removeItem('crystaltree_user');
+  currentUser.value = null;
+};
+
+const startJourney = () => {
+  if (currentUser.value) {
+    router.push('/space');
+  } else {
+    openAuthModal('login', '請先登入或註冊帳號，即可開啟你的時光屋空間！');
+  }
+};
+
+// ==========================================
+// 4. 無縫循環可拖曳大圖軌道
+// ==========================================
+const slides = ref([
+  { title: '專屬創作畫廊', desc: '上傳你的繪畫作品，系統將依據完整度發放點數', img: 'https://picsum.photos/1200/720?random=11' },
+  { title: '神秘時光屋', desc: '培育發光水晶與稀有菌類，定時採收賺取資源', img: 'https://picsum.photos/1200/720?random=12' },
+  { title: '3D 療癒空間', desc: '使用點數兌換家具，自由旋轉擺設你的房間', img: 'https://picsum.photos/1200/720?random=13' },
+  { title: '空間擴建計畫', desc: '解鎖更大坪數，展示更多收藏與畫作', img: 'https://picsum.photos/1200/720?random=14' }
+]);
+
+const loopedSlides = computed(() => {
+  const total = slides.value.length;
+  return [...slides.value, ...slides.value, ...slides.value].map((item, idx) => ({
+    ...item,
+    realIndex: idx % total
+  }));
+});
+
+const viewportRef = ref(null);
+const trackRef = ref(null);
+const virtualIndex = ref(4);
+const isResettingLoop = ref(false);
+const progressWidth = ref(0);
+let timer = null;
+
+let isDragging = false;
+let hasDragged = false;
+let startX = 0;
+let currentTrackX = 0;
+let dragStartTrackX = 0;
+
+const getCenterOffsetForIndex = (vIdx) => {
+  if (!viewportRef.value || !trackRef.value) return 0;
+  const slideEl = trackRef.value.children[vIdx];
+  if (!slideEl) return 0;
+  const viewportCenter = viewportRef.value.offsetWidth / 2;
+  const slideCenter = slideEl.offsetLeft + slideEl.offsetWidth / 2;
+  return viewportCenter - slideCenter;
+};
+
+const normalizeLoopPosition = async () => {
+  const total = slides.value.length;
+  if (virtualIndex.value >= total * 2 || virtualIndex.value < total) {
+    const normalizedIdx = total + (((virtualIndex.value % total) + total) % total);
+    isResettingLoop.value = true;
+    virtualIndex.value = normalizedIdx;
+    const resetX = getCenterOffsetForIndex(normalizedIdx);
+    currentTrackX = resetX;
+    gsap.set(trackRef.value, { x: resetX });
+    await nextTick();
+    requestAnimationFrame(() => {
+      isResettingLoop.value = false;
+    });
+  }
+};
+
+const snapToVirtualSlide = (vIdx, animate = true) => {
+  const maxIdx = loopedSlides.value.length - 1;
+  const clamped = Math.max(0, Math.min(maxIdx, vIdx));
+  virtualIndex.value = clamped;
+  progressWidth.value = 0;
+  const targetX = getCenterOffsetForIndex(clamped);
+  currentTrackX = targetX;
+
+  gsap.killTweensOf(trackRef.value);
+
+  if (animate) {
+    gsap.to(trackRef.value, {
+      x: targetX,
+      duration: 0.7,
+      ease: 'power3.out',
+      onComplete: normalizeLoopPosition
+    });
+  } else {
+    gsap.set(trackRef.value, { x: targetX });
+  }
+};
+
+const nextSlide = () => snapToVirtualSlide(virtualIndex.value + 1);
+const prevSlide = () => snapToVirtualSlide(virtualIndex.value - 1);
+
+const handleCardClick = (vIdx) => {
+  if (hasDragged) return;
+  snapToVirtualSlide(vIdx);
+};
+
+const getClientX = (e) => (e.touches ? e.touches[0].clientX : e.clientX);
+
+const onDragStart = (e) => {
+  isDragging = true;
+  hasDragged = false;
+  startX = getClientX(e);
+  dragStartTrackX = currentTrackX;
+  gsap.killTweensOf(trackRef.value);
+  pauseAutoPlay();
+};
+
+const onDragMove = (e) => {
+  if (!isDragging) return;
+  const deltaX = getClientX(e) - startX;
+  if (Math.abs(deltaX) > 6) hasDragged = true;
+  currentTrackX = dragStartTrackX + deltaX;
+  gsap.set(trackRef.value, { x: currentTrackX });
+};
+
+const onDragEnd = (e) => {
+  if (!isDragging) return;
+  isDragging = false;
+  const endX = e.changedTouches ? e.changedTouches[0].clientX : e.clientX;
+  const deltaX = endX - startX;
+
+  if (deltaX < -60) {
+    snapToVirtualSlide(virtualIndex.value + 1);
+  } else if (deltaX > 60) {
+    snapToVirtualSlide(virtualIndex.value - 1);
+  } else {
+    snapToVirtualSlide(virtualIndex.value);
+  }
+  resumeAutoPlay();
+};
+
+const handleResize = () => snapToVirtualSlide(virtualIndex.value, false);
 
 const startTimer = () => {
+  clearInterval(timer);
   timer = setInterval(() => {
     progressWidth.value += 2;
-    if (progressWidth.value >= 100) {
-      nextSlide();
-    }
+    if (progressWidth.value >= 100) nextSlide();
   }, 100);
 };
 const pauseAutoPlay = () => clearInterval(timer);
 const resumeAutoPlay = () => startTimer();
+
+// ==========================================
+// 5. About 與 Functions GSAP 滾動鎖定動畫
+// ==========================================
+const aboutFullText = '歡迎來到「時光屋」。這是一個結合創作展示與療癒養成的個人空間。在這裡，你可以上傳自己的繪畫作品，並在時光屋中培育神秘的水晶與發光菌類，累積點數打造專屬的 3D 房間。';
+const displayedAboutText = ref('');
+const aboutTypingActive = ref(false);
 
 const activeFuncIndex = ref(0);
 const functionList = ref([
@@ -259,42 +689,197 @@ const functionList = ref([
   { title: 'Buying Stuff', detail: '前往點數商城選購風格家具、特殊晶種以及房間擴建許可證。' }
 ]);
 
+const displayedFuncTitles = ref(functionList.value.map(() => ''));
+const activeTypingFuncIdx = ref(-1);
+
 const aboutSection = ref(null);
+const aboutTitle = ref(null);
+const aboutBox = ref(null);
+
 const funcSection = ref(null);
-const aboutVisible = ref(false);
-const funcVisible = ref(false);
+const funcTitle = ref(null);
+const funcTreeLine = ref(null);
+const funcBox = ref(null);
+
+let gsapCtx = null;
 
 onMounted(() => {
+  // 讀取瀏覽器儲存的已登入帳號
+  const savedUser = localStorage.getItem('crystaltree_user');
+  if (savedUser) {
+    try {
+      currentUser.value = JSON.parse(savedUser);
+    } catch (e) {
+      localStorage.removeItem('crystaltree_user');
+    }
+  }
+
+  runIntroLoader();
+  snapToVirtualSlide(4, false);
+
   window.addEventListener('resize', handleResize);
+  window.addEventListener('mousemove', onDragMove);
+  window.addEventListener('mouseup', onDragEnd);
+  window.addEventListener('touchmove', onDragMove, { passive: true });
+  window.addEventListener('touchend', onDragEnd);
+
   startTimer();
-  const observer = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-      if (entry.target === aboutSection.value && entry.isIntersecting) {
-        aboutVisible.value = true;
-      }
-      if (entry.target === funcSection.value && entry.isIntersecting) {
-        funcVisible.value = true;
+
+  const isDesktop = window.innerWidth >= 992;
+  const winW = window.innerWidth;
+
+  gsapCtx = gsap.context(() => {
+    const aboutProgress = { chars: 0 };
+    const aboutTl = gsap.timeline({
+      scrollTrigger: {
+        trigger: aboutSection.value,
+        start: 'top top',
+        end: '+=1800',
+        pin: true,
+        anticipatePin: 1,
+        scrub: 0.8
       }
     });
-  }, { threshold: 0.35 });
 
-  if (aboutSection.value) observer.observe(aboutSection.value);
-  if (funcSection.value) observer.observe(funcSection.value);
+    aboutTl.fromTo(
+      aboutTitle.value,
+      {
+        x: winW * 0.75,
+        y: isDesktop ? 110 : 50,
+        scale: isDesktop ? 2.3 : 1.5,
+        letterSpacing: '0.28em',
+        opacity: 1
+      },
+      {
+        x: isDesktop ? 260 : 20,
+        y: isDesktop ? 110 : 50,
+        scale: isDesktop ? 2.3 : 1.5,
+        letterSpacing: '0.22em',
+        opacity: 1,
+        duration: 1.0,
+        ease: 'power2.out'
+      }
+    )
+    .to(aboutTitle.value, {
+      x: 0,
+      y: 0,
+      scale: 1,
+      letterSpacing: '0.02em',
+      duration: 1.0,
+      ease: 'power2.inOut'
+    })
+    .to(aboutProgress, {
+      chars: aboutFullText.length,
+      duration: 2.0,
+      ease: 'none',
+      onUpdate: () => {
+        const count = Math.round(aboutProgress.chars);
+        displayedAboutText.value = aboutFullText.slice(0, count);
+        aboutTypingActive.value = count > 0 && count < aboutFullText.length;
+      }
+    })
+    .fromTo(
+      aboutBox.value,
+      { opacity: 0, y: 40, scale: 0.95 },
+      { opacity: 1, y: 0, scale: 1, duration: 1.4, ease: 'power2.out' },
+      '<'
+    )
+    .to({}, { duration: 0.5 });
+
+    const allFuncStr = functionList.value.map(f => f.title).join('|');
+    const funcProgress = { chars: 0 };
+    const stepProgress = { val: 0 };
+
+    const funcTl = gsap.timeline({
+      scrollTrigger: {
+        trigger: funcSection.value,
+        start: 'top top',
+        end: '+=3200',
+        pin: true,
+        anticipatePin: 1,
+        scrub: 0.8
+      }
+    });
+
+    funcTl.fromTo(
+      funcTitle.value,
+      {
+        x: winW * 0.75,
+        y: isDesktop ? 120 : 50,
+        scale: isDesktop ? 2.3 : 1.5,
+        letterSpacing: '0.28em',
+        opacity: 1
+      },
+      {
+        x: isDesktop ? 260 : 20,
+        y: isDesktop ? 120 : 50,
+        scale: isDesktop ? 2.3 : 1.5,
+        letterSpacing: '0.22em',
+        opacity: 1,
+        duration: 1.0,
+        ease: 'power2.out'
+      }
+    )
+    .to(funcTitle.value, {
+      x: 0,
+      y: 0,
+      scale: 1,
+      letterSpacing: '0.02em',
+      duration: 1.0,
+      ease: 'power2.inOut'
+    })
+    .to(funcProgress, {
+      chars: allFuncStr.length,
+      duration: 1.8,
+      ease: 'none',
+      onUpdate: () => {
+        const count = Math.round(funcProgress.chars);
+        const currentSlice = allFuncStr.slice(0, count);
+        const parts = currentSlice.split('|');
+
+        displayedFuncTitles.value = functionList.value.map((_, idx) => parts[idx] || '');
+        if (count > 0 && count < allFuncStr.length) {
+          activeTypingFuncIdx.value = parts.length - 1;
+        } else {
+          activeTypingFuncIdx.value = -1;
+        }
+      }
+    })
+    .fromTo(
+      funcTreeLine.value,
+      { scaleY: 0, opacity: 0 },
+      { scaleY: 1, opacity: 1, duration: 1.8, ease: 'none' },
+      '<'
+    )
+    .fromTo(
+      funcBox.value,
+      { opacity: 0, y: 40, scale: 0.95 },
+      { opacity: 1, y: 0, scale: 1, duration: 1.4, ease: 'power2.out' },
+      '<'
+    )
+    .to(stepProgress, {
+      val: functionList.value.length - 0.01,
+      duration: 3.5,
+      ease: 'none',
+      onUpdate: () => {
+        const idx = Math.floor(stepProgress.val);
+        if (activeFuncIndex.value !== idx) {
+          activeFuncIndex.value = idx;
+        }
+      }
+    });
+  });
 });
 
 onUnmounted(() => {
   window.removeEventListener('resize', handleResize);
+  window.removeEventListener('mousemove', onDragMove);
+  window.removeEventListener('mouseup', onDragEnd);
+  window.removeEventListener('touchmove', onDragMove);
+  window.removeEventListener('touchend', onDragEnd);
   clearInterval(timer);
+  if (gsapCtx) gsapCtx.revert();
 });
-
-const startJourney = () => {
-  router.push('/space');
-};
-
-const handleLogin = () => {
-  alert(`歡迎回來，${loginForm.value.email}`);
-  showSignInModal.value = false;
-};
 </script>
 
 <style>

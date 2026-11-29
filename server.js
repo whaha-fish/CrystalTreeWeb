@@ -1,24 +1,32 @@
+require('dotenv').config();
 const express = require('express');
+const mongoose = require('mongoose');
 const path = require('path');
-const app = express();
+const authRoutes = require('./routes/auth');
 
-// 讓後端看得懂前端傳來的 JSON 資料
+const app = express();
 app.use(express.json());
 
-// 1. 你的後端 API 路由都統一加上 /api 前綴
+// 連接 MongoDB 資料庫
+mongoose.connect(process.env.MONGO_URI)
+  .then(() => console.log('✅ MongoDB 資料庫連線成功！'))
+  .catch((err) => console.error('❌ MongoDB 連線失敗：', err.message));
+
+// 掛載會員認證 API
+app.use('/api/auth', authRoutes);
+
+// 測試 API
 app.get('/api/test', (req, res) => {
-  res.json({ message: '後端連線成功！' });
+  res.json({ message: '時光屋後端 API 運作正常！' });
 });
 
-// 2. 未來網站要正式上線時，Vue 執行 npm run build 會產生 client/dist 資料夾
-// 這段程式碼會讓 Node.js 自動托管打包後的 Vue 網站
+// 托管打包後的前端靜態檔案
 app.use(express.static(path.join(__dirname, 'client/dist')));
-
 app.get('/{*splat}', (req, res) => {
-  res.sendFile(path.join(__dirname, 'client/src/index.html'));
+  res.sendFile(path.join(__dirname, 'client/dist/index.html'));
 });
 
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`伺服器運行中：http://localhost:${PORT}`);
 });

@@ -4,12 +4,20 @@
   "description": "CrystalTreeWeb - responsive creative world landing page",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js"
+    "server": "node --watch server.js",
+    "client": "npm --prefix client run dev",
+    "dev": "concurrently -n \"BACKEND,FRONTEND\" -c \"cyan,green\" \"npm run server\" \"npm run client\""
   },
   "dependencies": {
+    "bcryptjs": "^3.0.3",
     "bootstrap": "^5.3.9",
+    "dotenv": "^18.0.10",
     "express": "^5.1.0",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.13.1",
     "vue-router": "^4.6.5"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.7"
   }
 }
