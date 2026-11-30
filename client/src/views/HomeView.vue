@@ -712,6 +712,7 @@ const resumeAutoPlay = () => startTimer();
 // 5. About 與 Functions GSAP 滾動鎖定動畫
 // ==========================================
 const aboutFullText = '歡迎來到「CrystalTree」。這是一個結合創作展示與療癒養成的個人空間。在這裡，你可以上傳自己的繪畫作品，並在時光屋中培育神秘的水晶與發光菌類，累積點數打造專屬的 3D 房間。';
+const displayedAboutText = ref('');
 const aboutTypingActive = ref(false);
 
 const activeFuncIndex = ref(0);
