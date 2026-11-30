@@ -25,32 +25,16 @@
 
       <!-- 遊戲四大功能分頁列 -->
       <div class="game-nav-tabs mb-4">
-        <button
-          class="game-tab-btn"
-          :class="{ active: activeTab === 'cultivation' }"
-          @click="activeTab = 'cultivation'"
-        >
+        <button class="game-tab-btn" :class="{ active: activeTab === 'cultivation' }" @click="activeTab = 'cultivation'">
           🌱 神秘時光屋（培育）
         </button>
-        <button
-          class="game-tab-btn"
-          :class="{ active: activeTab === 'gallery' }"
-          @click="activeTab = 'gallery'"
-        >
+        <button class="game-tab-btn" :class="{ active: activeTab === 'gallery' }" @click="activeTab = 'gallery'">
           🖼️ 專屬創作畫廊 ({{ artworks.length }})
         </button>
-        <button
-          class="game-tab-btn"
-          :class="{ active: activeTab === 'room3d' }"
-          @click="activeTab = 'room3d'"
-        >
+        <button class="game-tab-btn" :class="{ active: activeTab === 'room3d' }" @click="activeTab = 'room3d'">
           🛋️ 3D 療癒房間
         </button>
-        <button
-          class="game-tab-btn"
-          :class="{ active: activeTab === 'shop' }"
-          @click="activeTab = 'shop'"
-        >
+        <button class="game-tab-btn" :class="{ active: activeTab === 'shop' }" @click="activeTab = 'shop'">
           🛍️ 點數商城
         </button>
       </div>
@@ -59,11 +43,9 @@
            分頁 1：神秘時光屋（水晶與菌類養成）
            ===================================== -->
       <div v-if="activeTab === 'cultivation'">
-        <div class="d-flex justify-content-between align-items-end mb-4">
-          <div>
-            <h2 class="mb-1" style="font-family: 'Noto Serif TC', serif;">神秘時光屋</h2>
-            <p class="text-secondary mb-0 small">播種發光晶核與稀有孢子，隨著真實時間經過採收賺取虛擬點數。</p>
-          </div>
+        <div class="mb-4">
+          <h2 class="mb-1" style="font-family: 'Noto Serif TC', serif;">神秘時光屋</h2>
+          <p class="text-secondary mb-0 small">播種發光晶核與稀有孢子，隨著真實時間經過採收賺取虛擬點數。</p>
         </div>
 
         <div class="row g-4">
@@ -156,14 +138,13 @@
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
           <div>
             <h2 class="mb-1" style="font-family: 'Noto Serif TC', serif;">專屬創作畫廊</h2>
-            <p class="text-secondary mb-0 small">上傳繪畫作品並填寫完整創作背景，最高可獲得 ✦ 80 虛擬點數獎勵。</p>
+            <p class="text-secondary mb-0 small">上傳繪畫作品並填寫完整創作背景，最高可獲得 ✦ 80 虛擬點數獎勵（作品會自動掛上 3D 房間牆面）。</p>
           </div>
           <button class="btn harvest-btn px-4" @click="openUploadModal">
             + 上傳新畫作
           </button>
         </div>
 
-        <!-- 尚未上傳任何作品的空狀態 -->
         <div v-if="artworks.length === 0" class="text-center py-5 rounded-4 border border-secondary border-opacity-25 bg-dark bg-opacity-50">
           <div class="fs-1 mb-2">🎨</div>
           <h5>你的畫廊目前還是空的</h5>
@@ -171,7 +152,6 @@
           <button class="btn btn-outline-warning rounded-pill px-4" @click="openUploadModal">立即上傳作品</button>
         </div>
 
-        <!-- 畫作陳列網格 -->
         <div v-else class="row g-4">
           <div v-for="art in artworks" :key="art._id" class="col-sm-6 col-lg-4">
             <div class="art-frame-card" @click="selectedArtwork = art">
@@ -193,10 +173,88 @@
         </div>
       </div>
 
-      <!-- 其他分頁預告區（3D 房間與商城） -->
-      <div v-else class="text-center py-5 my-4 rounded-4 border border-secondary border-opacity-25 bg-dark bg-opacity-50">
-        <h4 class="mb-2">🚧 3D 療癒房間與點數商城即將登場</h4>
-        <p class="text-secondary mb-0">現在你可以先透過「時光屋培育」與「上傳畫作」累積點數，準備好購買家具！</p>
+      <!-- =====================================
+           分頁 3：3D 療癒房間（固定視角編輯器）
+           ===================================== -->
+      <div v-else-if="activeTab === 'room3d'">
+        <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+          <div>
+            <h2 class="mb-1" style="font-family: 'Noto Serif TC', serif;">3D 療癒房間</h2>
+            <p class="text-secondary mb-0 small">
+              點擊下方「倉庫家具」後再點擊地板即可擺放；點擊已擺放的家具可進行旋轉、移動或收回倉庫。
+            </p>
+          </div>
+        </div>
+
+        <Room3DCanvas
+          :room-level="userInfo?.roomLevel || 1"
+          :inventory="inventory"
+          :placed-furniture="placedFurniture"
+          :artworks="artworks"
+          :catalog="shopCatalog"
+          :is-saving="isProcessing"
+          @save="handleSaveRoom"
+        />
+      </div>
+
+      <!-- =====================================
+           分頁 4：點數商城（家具與空間擴建）
+           ===================================== -->
+      <div v-else-if="activeTab === 'shop'">
+        <div class="mb-4">
+          <h2 class="mb-1" style="font-family: 'Noto Serif TC', serif;">點數商城</h2>
+          <p class="text-secondary mb-0 small">使用培育結晶與創作畫作累積的點數，兌換專屬家具與房間擴建許可證。</p>
+        </div>
+
+        <!-- 空間擴建計畫橫幅 -->
+        <div class="expansion-banner d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+          <div>
+            <div class="badge bg-warning text-dark mb-1">SPACE EXPANSION</div>
+            <h4 class="mb-1" style="font-family: 'Noto Serif TC', serif;">
+              空間擴建許可證（目前等級：Lv.{{ userInfo?.roomLevel || 1 }}）
+            </h4>
+            <p class="small text-light-75 mb-0">
+              {{ nextExpansionCost ? '擴大 3D 房間地板面積，容納更多風格家具與大型擺設！' : '恭喜！你的時光屋已經擴建至最大坪數。' }}
+            </p>
+          </div>
+          <button
+            v-if="nextExpansionCost"
+            class="btn harvest-btn px-4"
+            :disabled="isProcessing || (userInfo && userInfo.coins < nextExpansionCost)"
+            @click="handleExpandRoom"
+          >
+            升級至 Lv.{{ (userInfo?.roomLevel || 1) + 1 }} (✦ {{ nextExpansionCost }})
+          </button>
+        </div>
+
+        <!-- 家具商品網格 -->
+        <div class="row g-4">
+          <div v-for="item in shopCatalog" :key="item.id" class="col-sm-6 col-lg-4">
+            <div class="shop-item-card">
+              <div>
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <span class="badge bg-dark border border-secondary text-light-50">{{ item.category }}</span>
+                  <span class="small text-info">已持有：{{ getOwnedCount(item.id) }} 件</span>
+                </div>
+                <h5 class="mb-2" :style="{ color: item.color, fontFamily: 'Noto Serif TC', fontWeight: 700 }">
+                  {{ item.name }}
+                </h5>
+                <p class="small text-secondary mb-4">{{ item.desc }}</p>
+              </div>
+
+              <div class="d-flex justify-content-between align-items-center pt-3 border-top border-secondary border-opacity-25">
+                <span class="fw-bold text-warning">✦ {{ item.price }}</span>
+                <button
+                  class="btn btn-sm btn-outline-warning rounded-pill px-3"
+                  :disabled="isProcessing || (userInfo && userInfo.coins < item.price)"
+                  @click="handleBuyFurniture(item.id)"
+                >
+                  兌換購買
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -236,7 +294,6 @@
         <h4 class="mb-3" style="font-family: 'Noto Serif TC', serif;">上傳創作作品</h4>
 
         <form @submit.prevent="handleArtworkUpload">
-          <!-- 圖片選擇與預覽區 -->
           <div class="mb-3">
             <label class="upload-drop-zone w-100">
               <input type="file" accept="image/*" class="d-none" @change="onFileSelected" />
@@ -285,7 +342,6 @@
             ></textarea>
           </div>
 
-          <!-- 即時完整度預估獎勵條 -->
           <div class="score-preview-box mb-4 d-flex justify-content-between align-items-center">
             <span class="small text-light">預估完整度獎勵：</span>
             <span class="fw-bold text-warning fs-5">✦ {{ estimatedReward }} 點數</span>
@@ -324,6 +380,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
+import Room3DCanvas from '../components/Room3DCanvas.vue';
 
 const router = useRouter();
 const activeTab = ref('cultivation');
@@ -336,19 +393,20 @@ const toastMsg = ref('');
 const nowTime = ref(Date.now());
 let clockTimer = null;
 
-// 畫廊相關狀態
+// 畫廊狀態
 const artworks = ref([]);
 const showUploadModal = ref(false);
 const selectedArtwork = ref(null);
 const uploadFile = ref(null);
 const uploadPreviewUrl = ref('');
-const uploadForm = ref({
-  title: '',
-  category: '原創插畫',
-  story: ''
-});
+const uploadForm = ref({ title: '', category: '原創插畫', story: '' });
 
-// 即時計算預估獎勵點數 (與後端算分規則同步)
+// 3D 房間與商城狀態
+const inventory = ref([]);
+const placedFurniture = ref([]);
+const shopCatalog = ref([]);
+const nextExpansionCost = ref(null);
+
 const estimatedReward = computed(() => {
   let score = 30;
   if (uploadForm.value.category) score += 15;
@@ -360,9 +418,9 @@ const estimatedReward = computed(() => {
 
 const getToken = () => localStorage.getItem('crystaltree_token');
 
-const syncLocalUserCoins = (newCoins) => {
+const syncLocalUser = (updates) => {
   if (userInfo.value) {
-    userInfo.value.coins = newCoins;
+    userInfo.value = { ...userInfo.value, ...updates };
     localStorage.setItem('crystaltree_user', JSON.stringify(userInfo.value));
   }
 };
@@ -408,6 +466,23 @@ const fetchArtworks = async () => {
   }
 };
 
+const fetchRoomData = async () => {
+  try {
+    const res = await fetch('/api/room', {
+      headers: { Authorization: `Bearer ${getToken()}` }
+    });
+    if (res.ok) {
+      const data = await res.json();
+      inventory.value = data.inventory;
+      placedFurniture.value = data.placedFurniture;
+      shopCatalog.value = data.catalog;
+      nextExpansionCost.value = data.nextExpansionCost;
+    }
+  } catch (err) {
+    console.error('載入房間資料失敗:', err);
+  }
+};
+
 const getSeedInfo = (seedType) => catalog.value.find((item) => item.id === seedType);
 
 const getSlotStatus = (slot) => {
@@ -449,7 +524,7 @@ const handlePlant = async (seedType) => {
       return;
     }
     slots.value = data.slots;
-    syncLocalUserCoins(data.coins);
+    syncLocalUser({ coins: data.coins });
     toastMsg.value = data.message;
     plantingSlotIndex.value = null;
   } finally {
@@ -474,14 +549,14 @@ const handleHarvest = async (slotIndex) => {
       return;
     }
     slots.value = data.slots;
-    syncLocalUserCoins(data.coins);
+    syncLocalUser({ coins: data.coins });
     toastMsg.value = data.message;
   } finally {
     isProcessing.value = false;
   }
 };
 
-// 畫作上傳與刪除操作
+// 畫作上傳與刪除
 const openUploadModal = () => {
   uploadFile.value = null;
   uploadPreviewUrl.value = '';
@@ -518,7 +593,7 @@ const handleArtworkUpload = async () => {
       return;
     }
     artworks.value.unshift(data.artwork);
-    syncLocalUserCoins(data.coins);
+    syncLocalUser({ coins: data.coins });
     toastMsg.value = data.message;
     showUploadModal.value = false;
   } finally {
@@ -543,9 +618,78 @@ const handleDeleteArtwork = async (artId) => {
   }
 };
 
+// 點數商城與 3D 房間操作
+const getOwnedCount = (itemId) => inventory.value.filter((id) => id === itemId).length;
+
+const handleBuyFurniture = async (itemId) => {
+  isProcessing.value = true;
+  try {
+    const res = await fetch('/api/room/buy', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${getToken()}`
+      },
+      body: JSON.stringify({ itemId })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      alert(data.message || '購買失敗');
+      return;
+    }
+    inventory.value = data.inventory;
+    syncLocalUser({ coins: data.coins });
+    toastMsg.value = data.message;
+  } finally {
+    isProcessing.value = false;
+  }
+};
+
+const handleExpandRoom = async () => {
+  isProcessing.value = true;
+  try {
+    const res = await fetch('/api/room/expand', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${getToken()}` }
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      alert(data.message || '擴建失敗');
+      return;
+    }
+    syncLocalUser({ coins: data.coins, roomLevel: data.roomLevel });
+    nextExpansionCost.value = data.nextExpansionCost;
+    toastMsg.value = data.message;
+  } finally {
+    isProcessing.value = false;
+  }
+};
+
+const handleSaveRoom = async (newPlacedList) => {
+  isProcessing.value = true;
+  try {
+    const res = await fetch('/api/room/save', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${getToken()}`
+      },
+      body: JSON.stringify({ placedFurniture: newPlacedList })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      placedFurniture.value = data.placedFurniture;
+      toastMsg.value = data.message;
+    }
+  } finally {
+    isProcessing.value = false;
+  }
+};
+
 onMounted(() => {
   fetchSpaceData();
   fetchArtworks();
+  fetchRoomData();
   clockTimer = setInterval(() => {
     nowTime.value = Date.now();
   }, 500);

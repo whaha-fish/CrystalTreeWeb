@@ -5,6 +5,7 @@ const path = require('path');
 const authRoutes = require('./routes/auth');
 const spaceRoutes = require('./routes/space');
 const galleryRoutes = require('./routes/gallery');
+const roomRoutes = require('./routes/room');
 
 const app = express();
 app.use(express.json());
@@ -13,12 +14,12 @@ mongoose.connect(process.env.MONGO_URI)
   .then(() => console.log('✅ MongoDB 資料庫連線成功！'))
   .catch((err) => console.error('❌ MongoDB 連線失敗：', err.message));
 
-// 開放存取上傳的畫作圖片
 app.use('/uploads', express.static(path.join(__dirname, 'public/uploads')));
 
 app.use('/api/auth', authRoutes);
 app.use('/api/space', spaceRoutes);
 app.use('/api/gallery', galleryRoutes);
+app.use('/api/room', roomRoutes);
 
 app.use(express.static(path.join(__dirname, 'client/dist')));
 app.get('/{*splat}', (req, res) => {

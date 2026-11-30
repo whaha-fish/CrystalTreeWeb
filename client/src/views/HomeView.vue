@@ -1,40 +1,31 @@
 <template>
   <div class="crystal-app bg-dark-theme text-light" @mousemove="handleMouseSparkle">
-    <!-- 1. 水晶樹生長 Loading 幕簾 (0% -> 100% 長出水晶 -> 飛入成為左上角 Logo) -->
+    <!-- 1. 水晶樹生長 Loading 幕簾 (枯樹枝幹隨機長出 6~8 顆水晶 -> 飛入左上角 Logo) -->
     <div v-if="isLoading" ref="loadingCurtain" class="loading-curtain">
       <div class="loading-tree-wrapper">
-        <svg ref="loadingTreeRef" class="loading-tree-svg" viewBox="0 0 120 120">
-          <!-- 光禿樹幹與枝幹 -->
-          <g stroke="#b8b5c4" stroke-linecap="round" stroke-linejoin="round" fill="none">
-            <path d="M60 106 L60 56" stroke-width="5" />
-            <path d="M52 106 Q60 100 68 106" stroke-width="3.5" />
-            <path d="M60 76 L34 54" stroke-width="3.5" />
-            <path d="M46 64 L36 42" stroke-width="2.2" />
-            <path d="M60 70 L88 48" stroke-width="3.5" />
-            <path d="M74 59 L86 38" stroke-width="2.2" />
-            <path d="M60 58 L48 32" stroke-width="2.8" />
-            <path d="M60 58 L72 30" stroke-width="2.8" />
-            <path d="M60 56 L60 22" stroke-width="3" />
-          </g>
+        <div ref="loadingTreeRef" class="tree-layer-stack">
+          <!-- 光禿枯樹主體 -->
+          <img src="/images/LOGO-Tree.png" alt="晶神之樹" class="tree-layer-img" />
 
-          <!-- 隨百分比 (0~100%) 逐一長出的發光水晶 -->
-          <g
-            v-for="(c, idx) in treeCrystals"
-            :key="idx"
+          <!-- 隨進度條依序在樹枝上長出的 6~8 顆隨機色彩與尺寸水晶 -->
+          <div
+            v-for="node in crystalNodes"
+            :key="node.id"
             class="crystal-node"
-            :style="getCrystalStyle(c.threshold)"
+            :style="getCrystalNodeStyle(node, true)"
           >
-            <polygon
-              :points="c.points"
-              :fill="c.color"
-              :style="{ filter: `drop-shadow(0 0 6px ${c.color})` }"
+            <img
+              :src="node.src"
+              alt="水晶"
+              class="crystal-sprite-img"
+              :class="`type-${node.type}`"
             />
-          </g>
-        </svg>
+          </div>
+        </div>
       </div>
 
       <div ref="loadingTextGroup" class="text-center">
-        <div class="loading-brand">時 光 屋</div>
+        <div class="loading-brand">CrystalTree</div>
         <div class="loading-counter">{{ loadingPercent }}%</div>
         <div class="loading-line-track mx-auto">
           <div class="loading-line-fill" :style="{ width: loadingPercent + '%' }"></div>
@@ -49,23 +40,26 @@
     <nav class="navbar navbar-expand-lg navbar-dark fixed-top custom-navbar px-3 px-lg-5">
       <div class="container-fluid position-relative">
         <a class="navbar-brand d-flex align-items-center gap-2" href="#home">
-          <!-- 導覽列 Logo 目標位置：接收 Loading 飛入的水晶樹 -->
+          <!-- 無外框水晶樹 Logo（與 Loading 樹相同的隨機水晶配置） -->
           <span ref="navLogoRef" class="logo-box">
-            <svg class="brand-tree-svg" viewBox="0 0 120 120">
-              <g stroke="#b8b5c4" stroke-linecap="round" stroke-linejoin="round" fill="none">
-                <path d="M60 106 L60 56" stroke-width="6" />
-                <path d="M60 76 L34 54" stroke-width="4" />
-                <path d="M60 70 L88 48" stroke-width="4" />
-                <path d="M60 58 L48 32" stroke-width="3.5" />
-                <path d="M60 58 L72 30" stroke-width="3.5" />
-                <path d="M60 56 L60 22" stroke-width="3.5" />
-              </g>
-              <g v-for="(c, idx) in treeCrystals" :key="idx">
-                <polygon :points="c.points" :fill="c.color" />
-              </g>
-            </svg>
+            <div class="tree-layer-stack">
+              <img src="/images/LOGO-Tree.png" alt="CrystalTree Logo" class="tree-layer-img" />
+              <div
+                v-for="node in crystalNodes"
+                :key="node.id"
+                class="crystal-node"
+                :style="getCrystalNodeStyle(node, false)"
+              >
+                <img
+                  :src="node.src"
+                  alt=""
+                  class="crystal-sprite-img"
+                  :class="`type-${node.type}`"
+                />
+              </div>
+            </div>
           </span>
-          <span class="brand-title">時光屋</span>
+          <span class="brand-title">CrystalTree</span>
         </a>
 
         <!-- 手機版按鈕 -->
@@ -86,7 +80,6 @@
 
         <div class="collapse navbar-collapse mobile-floating-menu" id="mainNav">
           <ul class="navbar-nav mx-auto gap-lg-4">
-            <!-- 手機版選單內的登入/登出項目 -->
             <li v-if="!currentUser" class="nav-item d-lg-none">
               <a class="nav-link" href="#" @click.prevent="openAuthModal('login')">Sign in</a>
             </li>
@@ -101,16 +94,13 @@
             <li class="nav-item"><a class="nav-link" href="#contact">Contact</a></li>
           </ul>
 
-          <!-- 電腦版右側按鈕區 -->
           <div class="d-none d-lg-flex align-items-center gap-3">
             <button class="btn btn-link text-light text-decoration-none p-0" title="切換語系">🌐</button>
 
-            <!-- 未登入顯示 Sign in -->
             <template v-if="!currentUser">
               <button @click="openAuthModal('login')" class="btn btn-link text-light text-decoration-none">Sign in</button>
             </template>
 
-            <!-- 已登入顯示會員名稱、點數與登出 -->
             <template v-else>
               <span class="user-coin-badge" title="目前擁有的虛擬點數">
                 <span>{{ currentUser.username }}</span>
@@ -146,12 +136,8 @@
             <div class="showcase-card">
               <img :src="slide.img" :alt="slide.title" />
               <div class="showcase-caption">
-                <div>
-                  <div class="showcase-index-tag">0{{ slide.realIndex + 1 }} / 0{{ slides.length }}</div>
-                  <h3 class="showcase-title">{{ slide.title }}</h3>
-                  <p class="mb-0 text-light-75">{{ slide.desc }}</p>
-                </div>
-                <span class="drag-hint-pill d-none d-md-inline-block">Drag or Click</span>
+                <h3 class="showcase-title">{{ slide.title }}</h3>
+                <p class="mb-0 text-light-75">{{ slide.desc }}</p>
               </div>
             </div>
           </div>
@@ -170,13 +156,13 @@
 
     <div class="editorial-spacer"></div>
 
-    <!-- 區塊二：About (右側滑入中央 100% 透明度 -> 歸位 -> 打字機) -->
+    <!-- 區塊二：About -->
     <section id="about" ref="aboutSection" class="editorial-section">
       <div class="container">
         <div class="row align-items-center">
-          <div class="col-lg-5 mb-5 mb-lg-0">
+          <div class="col-lg-5 mb-4 mb-lg-0">
             <h2 ref="aboutTitle" class="editorial-display-title">About</h2>
-            <p class="about-desc-text mt-4">
+            <p class="about-desc-text mt-3 mt-lg-4">
               {{ displayedAboutText }}<span v-if="aboutTypingActive" class="typing-cursor">|</span>
             </p>
           </div>
@@ -192,14 +178,13 @@
 
     <div class="editorial-spacer"></div>
 
-    <!-- 區塊三：Functions (虛線隨內容出現 + 繼續往下滑自動輪流展示每個功能內容) -->
+    <!-- 區塊三：Functions（僅點擊文字可切換功能，手機版示意圖靠右對齊） -->
     <section id="functions" ref="funcSection" class="editorial-section">
       <div class="container">
-        <div class="row align-items-center">
-          <div class="col-lg-5 mb-5 mb-lg-0">
+        <div class="row align-items-center func-mobile-stage">
+          <div class="col-lg-5 func-menu-layer">
             <h2 ref="funcTitle" class="editorial-display-title">Functions</h2>
             <ul class="function-tree list-unstyled mt-4">
-              <!-- 動態延伸的垂直虛線 -->
               <div ref="funcTreeLine" class="function-tree-line"></div>
 
               <li
@@ -207,27 +192,24 @@
                 :key="index"
                 class="function-item"
                 :class="{ active: activeFuncIndex === index, 'opacity-0': displayedFuncTitles[index].length === 0 }"
-                @click="activeFuncIndex = index"
               >
                 <span class="node-dot"></span>
-                <span class="fn-title">
+                <span class="fn-title" @click="activeFuncIndex = index">
                   {{ displayedFuncTitles[index] }}<span v-if="activeTypingFuncIdx === index" class="typing-cursor">|</span>
                 </span>
               </li>
             </ul>
           </div>
 
-          <div class="col-lg-6 offset-lg-1">
+          <div class="col-lg-6 offset-lg-1 func-bg-layer">
             <div ref="funcBox" class="preview-box flex-column p-4 text-center">
-              <!-- 加上 :key="activeFuncIndex" 讓每次往下滑切換項目時都播放平滑進場動畫 -->
               <div :key="activeFuncIndex" class="func-detail-switch">
-                <div class="func-step-badge">0{{ activeFuncIndex + 1 }} / 0{{ functionList.length }}</div>
                 <h4 class="text-warning mb-3" style="font-family: 'Cormorant Garamond', serif; font-size: 1.9rem;">
                   {{ functionList[activeFuncIndex].title }}
                 </h4>
                 <p class="text-light-50 px-lg-4 lh-lg">{{ functionList[activeFuncIndex].detail }}</p>
               </div>
-              <small class="text-secondary mt-auto">(Scroll down or click left menu to switch features)</small>
+              <small class="text-secondary mt-auto d-none d-lg-block">(Scroll down or click left menu text to switch features)</small>
             </div>
           </div>
         </div>
@@ -247,13 +229,11 @@
       </div>
     </footer>
 
-    <!-- Sign In 視窗 -->
     <!-- Sign In / Register 會員認證彈窗 -->
     <div v-if="showSignInModal" class="custom-modal-backdrop" @click.self="showSignInModal = false">
       <div class="custom-modal-box">
         <button class="btn-close btn-close-white float-end" @click="showSignInModal = false"></button>
 
-        <!-- 登入 / 註冊分頁切換 -->
         <div class="auth-tabs mt-2">
           <button
             type="button"
@@ -273,12 +253,10 @@
           </button>
         </div>
 
-        <!-- 提示與錯誤訊息 -->
         <div v-if="authNotice" class="auth-alert auth-alert-info">{{ authNotice }}</div>
         <div v-if="authError" class="auth-alert auth-alert-error">{{ authError }}</div>
 
         <form @submit.prevent="handleAuthSubmit">
-          <!-- 僅在「註冊」模式顯示使用者名稱欄位 -->
           <div v-if="authMode === 'register'" class="mb-3">
             <label class="form-label small text-light-75">旅人名稱 (Username)</label>
             <input
@@ -322,13 +300,13 @@
         <div class="oauth-divider"><span>或使用其他方式</span></div>
 
         <button type="button" class="google-login-btn" @click="loginWithGoogle">
-         <svg width="18" height="18" viewBox="0 0 24 24">
-           <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
-           <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
-           <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
-           <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
-         </svg>
-         <span>使用 Google 帳號繼續</span>
+          <svg width="18" height="18" viewBox="0 0 24 24">
+            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+          </svg>
+          <span>使用 Google 帳號繼續</span>
         </button>
       </div>
     </div>
@@ -346,7 +324,7 @@ gsap.registerPlugin(ScrollTrigger);
 const router = useRouter();
 
 // ==========================================
-// 1. 水晶樹生長 Loading 幕簾 (0% -> 100% -> 飛入 Logo)
+// 1. 水晶樹生長 Loading 幕簾 (枯樹枝幹隨機長出 6~8 顆水晶 -> 飛入 Logo)
 // ==========================================
 const isLoading = ref(true);
 const loadingPercent = ref(0);
@@ -355,22 +333,63 @@ const loadingTreeRef = ref(null);
 const loadingTextGroup = ref(null);
 const navLogoRef = ref(null);
 
-const treeCrystals = [
-  { threshold: 12, color: '#69d28c', points: '34,46 39,54 34,62 29,54' },
-  { threshold: 25, color: '#e5b887', points: '88,40 93,48 88,56 83,48' },
-  { threshold: 38, color: '#d896b8', points: '36,34 40,42 36,49 32,42' },
-  { threshold: 50, color: '#8ab4f8', points: '86,30 90,38 86,45 82,38' },
-  { threshold: 62, color: '#69d28c', points: '48,23 53,32 48,40 43,32' },
-  { threshold: 74, color: '#d896b8', points: '72,21 77,30 72,38 67,30' },
-  { threshold: 85, color: '#e5b887', points: '60,11 66,22 60,32 54,22' },
-  { threshold: 94, color: '#8ab4f8', points: '60,42 64,49 60,56 56,49' }
+const crystalPalette = [
+  { type: 'green', src: '/images/Crystal-green.png', glow: '#7cd9a8' },
+  { type: 'blue', src: '/images/Crystal-blue.png', glow: '#6ec4e8' },
+  { type: 'red', src: '/images/Crystal-red.png', glow: '#f59aa8' },
+  { type: 'orange', src: '/images/Crystal-orange.png', glow: '#f4ac76' }
 ];
 
-const getCrystalStyle = (threshold) => {
-  const grown = loadingPercent.value >= threshold;
+// 對應 LOGO-Tree.png 上 8 個樹枝末端與分岔節點座標 (%)
+const branchAnchorPoints = [
+  { x: 25, y: 40 },
+  { x: 30, y: 27 },
+  { x: 39, y: 31 },
+  { x: 45, y: 22 },
+  { x: 56, y: 24 },
+  { x: 63, y: 31 },
+  { x: 71, y: 36 },
+  { x: 51, y: 44 }
+];
+
+// 每次重新整理隨機抽出 6~8 個樹枝節點，賦予隨機顏色、尺寸與角度
+const generateRandomCrystalNodes = () => {
+  const count = Math.floor(Math.random() * 3) + 6; // 6 ~ 8 顆
+  const shuffledAnchors = [...branchAnchorPoints]
+    .sort(() => Math.random() - 0.5)
+    .slice(0, count);
+
+  return shuffledAnchors.map((pt, idx) => {
+    const chosen = crystalPalette[Math.floor(Math.random() * crystalPalette.length)];
+    const randomScale = +(0.65 + Math.random() * 0.55).toFixed(2); // 0.65 ~ 1.20 倍尺寸
+    const randomRotate = Math.round((Math.random() - 0.5) * 34); // -17° ~ +17° 自然微傾
+    const threshold = Math.round(12 + (idx / count) * 78); // 隨 12% ~ 90% 進度依序長出
+
+    return {
+      id: idx,
+      x: pt.x,
+      y: pt.y,
+      type: chosen.type,
+      src: chosen.src,
+      glow: chosen.glow,
+      scale: randomScale,
+      rotate: randomRotate,
+      threshold
+    };
+  });
+};
+
+const crystalNodes = ref(generateRandomCrystalNodes());
+
+const getCrystalNodeStyle = (node, animateWithProgress) => {
+  const grown = !animateWithProgress || loadingPercent.value >= node.threshold;
+  const activeScale = grown ? node.scale : 0.05;
   return {
-    transform: grown ? 'scale(1)' : 'scale(0)',
-    opacity: grown ? 1 : 0
+    left: `${node.x}%`,
+    top: `${node.y}%`,
+    transform: `translate(-50%, -50%) rotate(${node.rotate}deg) scale(${activeScale})`,
+    opacity: grown ? 1 : 0,
+    filter: grown && animateWithProgress ? `drop-shadow(0 0 6px ${node.glow})` : 'none'
   };
 };
 
@@ -390,7 +409,7 @@ const runIntroLoader = () => {
 
         const deltaX = (logoRect.left + logoRect.width / 2) - (treeRect.left + treeRect.width / 2);
         const deltaY = (logoRect.top + logoRect.height / 2) - (treeRect.top + treeRect.height / 2);
-        const targetScale = (logoRect.width - 6) / treeRect.width;
+        const targetScale = logoRect.width / treeRect.width;
 
         const tl = gsap.timeline({
           onComplete: () => {
@@ -432,7 +451,7 @@ const runIntroLoader = () => {
 // ==========================================
 const sparkleLayer = ref(null);
 let lastSparkleTime = 0;
-const sparkleColors = ['#69d28c', '#e5b887', '#d896b8', '#8ab4f8', '#ffffff'];
+const sparkleColors = ['#7cd9a8', '#f4ac76', '#f59aa8', '#6ec4e8', '#ffffff'];
 
 const handleMouseSparkle = (e) => {
   const now = performance.now();
@@ -472,7 +491,7 @@ const handleMouseSparkle = (e) => {
 };
 
 // ==========================================
-// 3. 會員登入與註冊狀態 (串接後端 API 與 MongoDB)
+// 3. 會員登入與註冊狀態
 // ==========================================
 const showMobileNotice = ref(false);
 const showSignInModal = ref(false);
@@ -692,8 +711,7 @@ const resumeAutoPlay = () => startTimer();
 // ==========================================
 // 5. About 與 Functions GSAP 滾動鎖定動畫
 // ==========================================
-const aboutFullText = '歡迎來到「時光屋」。這是一個結合創作展示與療癒養成的個人空間。在這裡，你可以上傳自己的繪畫作品，並在時光屋中培育神秘的水晶與發光菌類，累積點數打造專屬的 3D 房間。';
-const displayedAboutText = ref('');
+const aboutFullText = '歡迎來到「CrystalTree」。這是一個結合創作展示與療癒養成的個人空間。在這裡，你可以上傳自己的繪畫作品，並在時光屋中培育神秘的水晶與發光菌類，累積點數打造專屬的 3D 房間。';
 const aboutTypingActive = ref(false);
 
 const activeFuncIndex = ref(0);
@@ -720,7 +738,6 @@ const funcBox = ref(null);
 let gsapCtx = null;
 
 onMounted(async () => {
-  // 1. 檢查是否剛從 Google 登入授權跳轉回來
   const urlParams = new URLSearchParams(window.location.search);
   const oauthToken = urlParams.get('token');
   const oauthError = urlParams.get('authError');
@@ -745,7 +762,6 @@ onMounted(async () => {
     window.history.replaceState({}, document.title, window.location.pathname);
   }
 
-  // 2. 讀取瀏覽器儲存的已登入帳號
   const savedUser = localStorage.getItem('crystaltree_user');
   if (savedUser) {
     try {
@@ -785,15 +801,15 @@ onMounted(async () => {
     aboutTl.fromTo(
       aboutTitle.value,
       {
-        x: winW * 0.75,
-        y: isDesktop ? 110 : 50,
+        x: winW + 240,
+        y: isDesktop ? 110 : 60,
         scale: isDesktop ? 2.3 : 1.5,
         letterSpacing: '0.28em',
         opacity: 1
       },
       {
         x: isDesktop ? 260 : 20,
-        y: isDesktop ? 110 : 50,
+        y: isDesktop ? 110 : 60,
         scale: isDesktop ? 2.3 : 1.5,
         letterSpacing: '0.22em',
         opacity: 1,
@@ -845,15 +861,15 @@ onMounted(async () => {
     funcTl.fromTo(
       funcTitle.value,
       {
-        x: winW * 0.75,
-        y: isDesktop ? 120 : 50,
+        x: winW + 240,
+        y: isDesktop ? 120 : 60,
         scale: isDesktop ? 2.3 : 1.5,
         letterSpacing: '0.28em',
         opacity: 1
       },
       {
         x: isDesktop ? 260 : 20,
-        y: isDesktop ? 120 : 50,
+        y: isDesktop ? 120 : 60,
         scale: isDesktop ? 2.3 : 1.5,
         letterSpacing: '0.22em',
         opacity: 1,
@@ -894,7 +910,7 @@ onMounted(async () => {
     )
     .fromTo(
       funcBox.value,
-      { opacity: 0, y: 40, scale: 0.95 },
+      { opacity: 0, y: 30, scale: 0.96 },
       { opacity: 1, y: 0, scale: 1, duration: 1.4, ease: 'power2.out' },
       '<'
     )

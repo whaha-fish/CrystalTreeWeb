@@ -3,3 +3,9 @@
 終端機 2（啟動前端）：進入 client 資料夾執行 npm run dev，然後打開瀏覽器看 http://localhost:5173。
 
 先啟動 npm run dev 等看到 MongoDB 資料庫連線成功 再重新整理瀏覽器
+
+打包上傳GitHub:
+npm --prefix client run build
+git add .
+git commit -m "完成四大核心模組：會員驗證、時光屋培育、畫廊算分、3D房間與商城"
+git push

@@ -35,8 +35,8 @@ body::-webkit-scrollbar {
 }
 
 .loading-tree-wrapper {
-  width: 170px;
-  height: 170px;
+  width: 180px;
+  height: 180px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -45,47 +45,91 @@ body::-webkit-scrollbar {
   z-index: 10000;
 }
 
-.loading-tree-svg {
+/* 枯樹與隨機生長水晶圖層容器 */
+.tree-layer-stack {
+  position: relative;
   width: 100%;
   height: 100%;
-  overflow: visible;
   will-change: transform;
 }
 
+.tree-layer-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* 單顆水晶節點（定位於樹枝座標上） */
 .crystal-node {
-  transform-box: fill-box;
-  transform-origin: center;
-  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s ease;
+  position: absolute;
+  width: 24%;
+  height: 24%;
+  pointer-events: none;
+  user-select: none;
+  transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.35s ease;
+}
+
+/* 將四張角落水晶 PNG 精準校正回節點中心 */
+.crystal-sprite-img {
+  position: absolute;
+  width: 310%;
+  height: 310%;
+  max-width: none;
+  pointer-events: none;
+}
+.crystal-sprite-img.type-green {
+  left: -18%;
+  top: -22%;
+}
+.crystal-sprite-img.type-blue {
+  left: -192%;
+  top: -22%;
+}
+.crystal-sprite-img.type-red {
+  left: -18%;
+  top: -188%;
+}
+.crystal-sprite-img.type-orange {
+  left: -192%;
+  top: -188%;
 }
 
 .loading-brand {
   font-family: 'Cormorant Garamond', 'Noto Serif TC', serif;
-  font-size: clamp(1.4rem, 3vw, 2.1rem);
-  letter-spacing: 0.35em;
+  font-size: clamp(1.35rem, 3vw, 2rem);
+  letter-spacing: 0.3em;
   color: #e8e6f0;
   margin-bottom: 8px;
 }
 
+/* 四種水晶色彩漸層百分比文字 */
 .loading-counter {
   font-family: 'Cormorant Garamond', serif;
-  font-size: clamp(2.4rem, 5vw, 3.8rem);
-  font-weight: 500;
-  line-height: 1;
-  color: #69d28c;
+  font-size: clamp(2.6rem, 5.5vw, 4rem);
+  font-weight: 700;
+  line-height: 1.1;
+  background: linear-gradient(90deg, #7cd9a8 0%, #6ec4e8 35%, #f59aa8 70%, #f4ac76 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 .loading-line-track {
   width: min(260px, 65vw);
   height: 2px;
   background: rgba(255, 255, 255, 0.12);
-  margin-top: 18px;
+  margin-top: 16px;
   overflow: hidden;
   border-radius: 2px;
 }
 
 .loading-line-fill {
   height: 100%;
-  background: linear-gradient(90deg, #69d28c, #d896b8, #e5b887);
+  background: linear-gradient(90deg, #7cd9a8, #6ec4e8, #f59aa8, #f4ac76);
   transition: width 0.08s linear;
 }
 
@@ -108,7 +152,7 @@ body::-webkit-scrollbar {
 }
 
 /* =========================================
-   3. 固定式自適應導覽列與水晶樹 Logo
+   3. 固定式自適應導覽列（無外框水晶樹 Logo）
    ========================================= */
 .custom-navbar {
   background-color: rgba(14, 13, 17, 0.88);
@@ -128,26 +172,25 @@ body::-webkit-scrollbar {
   margin-right: 0 !important;
   flex-shrink: 0;
 }
+
 .logo-box {
-  width: 34px;
-  height: 34px;
-  border: 1px solid rgba(105, 210, 140, 0.45);
-  border-radius: 8px;
-  background: rgba(105, 210, 140, 0.08);
+  width: 40px;
+  height: 40px;
+  border: none;
+  background: transparent;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 3px;
+  padding: 0;
   flex-shrink: 0;
+  position: relative;
 }
-.brand-tree-svg {
-  width: 100%;
-  height: 100%;
-}
+
 .brand-title {
-  font-family: 'Noto Serif TC', serif;
-  font-size: clamp(0.95rem, 3.2vw, 1.25rem);
-  letter-spacing: 0.08em;
+  font-family: 'Cormorant Garamond', 'Noto Serif TC', serif;
+  font-size: clamp(1.1rem, 3.2vw, 1.4rem);
+  font-weight: 700;
+  letter-spacing: 0.06em;
   white-space: nowrap;
 }
 .journey-btn {
@@ -182,7 +225,7 @@ body::-webkit-scrollbar {
   width: 165px;
   background: rgba(17, 16, 21, 0.96);
   border: 1px solid rgba(255, 255, 255, 0.25);
-  color: #69d28c;
+  color: #7cd9a8;
   padding: 12px;
   font-size: 0.85rem;
   z-index: 1060;
@@ -272,17 +315,6 @@ body::-webkit-scrollbar {
   width: 100%;
   background: linear-gradient(transparent, rgba(11, 10, 14, 0.94) 75%);
   padding: 48px 34px 36px;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 16px;
-}
-
-.showcase-index-tag {
-  font-family: 'Cormorant Garamond', serif;
-  font-size: 1.3rem;
-  letter-spacing: 0.2em;
-  color: #69d28c;
 }
 
 .showcase-title {
@@ -291,17 +323,6 @@ body::-webkit-scrollbar {
   font-weight: 600;
   letter-spacing: 0.06em;
   margin-bottom: 6px;
-}
-
-.drag-hint-pill {
-  font-size: 0.78rem;
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.65);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  padding: 5px 14px;
-  border-radius: 999px;
-  white-space: nowrap;
 }
 
 .arrow-btn {
@@ -418,7 +439,6 @@ body::-webkit-scrollbar {
   overflow: hidden;
 }
 
-/* Functions 右側內容切換淡入動畫 */
 .func-detail-switch {
   animation: fadeSlideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -433,22 +453,14 @@ body::-webkit-scrollbar {
   }
 }
 
-.func-step-badge {
-  font-family: 'Cormorant Garamond', serif;
-  font-size: 0.95rem;
-  letter-spacing: 0.25em;
-  color: #69d28c;
-  margin-bottom: 10px;
-}
-
-/* Functions 垂直動態虛線選單 Bar */
+/* Functions 垂直動態虛線選單 Bar（僅文字區塊可點擊） */
 .function-tree {
   position: relative;
   padding-left: 26px;
   min-height: 260px;
+  z-index: 5;
 }
 
-/* 動態虛線元素：隨內容出現由上往下延伸 */
 .function-tree-line {
   position: absolute;
   left: 7px;
@@ -462,18 +474,26 @@ body::-webkit-scrollbar {
 .function-item {
   position: relative;
   padding: 13px 0;
-  cursor: pointer;
+  cursor: default;
   color: #8f8d9c;
   font-family: 'Cormorant Garamond', serif;
   font-size: 1.35rem;
   letter-spacing: 0.04em;
+}
+
+.fn-title {
+  display: inline-block;
+  cursor: pointer;
   transition: color 0.25s, transform 0.25s;
 }
-.function-item:hover, .function-item.active {
+
+.fn-title:hover,
+.function-item.active .fn-title {
   color: #e5b887;
   transform: translateX(8px);
   font-weight: 700;
 }
+
 .node-dot {
   position: absolute;
   left: -23px;
@@ -517,7 +537,9 @@ body::-webkit-scrollbar {
   padding: 10vh 0;
 }
 
-/* 手機版 RWD 設定 */
+/* =========================================
+   6. 手機版 RWD 設定（右側靠右避開左側選單）
+   ========================================= */
 @media (max-width: 991px) {
   .navbar-toggler {
     padding: 3px 6px;
@@ -540,7 +562,79 @@ body::-webkit-scrollbar {
   .arrow-btn { width: 38px; height: 38px; font-size: 1.1rem; }
   .prev-arrow { left: 2vw; }
   .next-arrow { right: 2vw; }
-  .preview-box { height: 260px; }
+
+  .editorial-section {
+    align-items: flex-start;
+    padding-top: 108px;
+  }
+
+  .preview-box {
+    height: 220px;
+  }
+
+  /* 手機版 Functions 專屬排版：左側選單 + 右側靠右對齊背景示意圖 */
+  .func-mobile-stage {
+    position: relative;
+  }
+
+  .func-menu-layer {
+    position: relative;
+    z-index: 5;
+  }
+
+  .function-tree {
+    min-height: 230px;
+    padding-left: 22px;
+    margin-top: 1rem !important;
+  }
+
+  .function-item {
+    padding: 9px 0;
+    font-size: 1.02rem;
+  }
+
+  .node-dot {
+    left: -19px;
+    top: 15px;
+    width: 7px;
+    height: 7px;
+  }
+
+  .func-bg-layer {
+    position: absolute;
+    inset: 46px 0 0 0;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  .func-bg-layer .preview-box {
+    height: 100%;
+    min-height: 245px;
+    background: linear-gradient(145deg, rgba(27, 25, 34, 0.55), rgba(20, 19, 25, 0.45));
+    border-color: rgba(255, 255, 255, 0.08);
+    box-shadow: none;
+    /* 將示意內容靠右對齊，避免與左側功能文字交疊 */
+    align-items: flex-end !important;
+    justify-content: center !important;
+    text-align: right !important;
+    padding: 16px 16px 16px 46% !important;
+  }
+
+  .func-bg-layer .func-detail-switch {
+    opacity: 0.9;
+    width: 100%;
+  }
+
+  .func-bg-layer h4 {
+    font-size: 1.18rem !important;
+    margin-bottom: 6px !important;
+  }
+
+  .func-bg-layer p {
+    font-size: 0.8rem;
+    line-height: 1.55 !important;
+    margin-bottom: 0;
+  }
 
   .mobile-floating-menu {
     position: absolute;
@@ -563,8 +657,9 @@ body::-webkit-scrollbar {
     border-bottom: none;
   }
 }
-  /* =========================================
-   6. 會員登入/註冊彈窗切換與點數徽章樣式
+
+/* =========================================
+   7. 會員登入/註冊彈窗切換與點數徽章樣式
    ========================================= */
 .auth-tabs {
   display: flex;
@@ -606,12 +701,11 @@ body::-webkit-scrollbar {
 }
 
 .auth-alert-info {
-  background: rgba(105, 210, 140, 0.14);
-  border: 1px solid rgba(105, 210, 140, 0.45);
-  color: #69d28c;
+  background: rgba(207, 105, 210, 0.14);
+  border: 1px solid rgba(210, 105, 196, 0.45);
+  color: #ff8b94;
 }
 
-/* 導覽列已登入狀態的點數徽章 */
 .user-coin-badge {
   display: inline-flex;
   align-items: center;
@@ -625,7 +719,6 @@ body::-webkit-scrollbar {
   white-space: nowrap;
 }
 
-/* Google 第三方登入按鈕與分隔線 */
 .oauth-divider {
   display: flex;
   align-items: center;
