@@ -1,46 +1,29 @@
-# CrystalTreeWeb
+# CrystalTreeWeb — 3D 療癒空間與創作養成網站
 
-時光屋首頁前端 Demo，使用 Node.js + Express + Bootstrap 5。
+結合 **3D 互動房間佈置**、**神秘時光屋晶體／發光菌培育**、**專屬創作畫廊** 與 **點數商城** 的全端響應式網頁應用程式，並搭配獨立開發者建模工具 **CrystalTree 3D Studio** 支援動態上架 3D 家具與晶種。
 
-## 啟動方式
+## ✨ 核心功能
 
-```bash
-npm install
-npm start
-```
+- **🛋️ 3D 療癒房間（Three.js）**
+  - 支援滑鼠拖曳旋轉視角、滾輪縮放、自由拖曳家具貼牆／擺放、90° 旋轉與收回倉庫。
+  - 隨現實時間自動切換早晨（飛鳥）、中午（白雲）、晚上（星空）天光與電子時鐘 HUD。
+  - 牆面窗戶支援即時穿透挖孔，可從室內望見室外天空景色；支援房間擴建與玩家自定義 3D 模型（`.glb`/`.gltf`）上傳擺放。
+- **🌱 神秘時光屋（3D 玻璃罩培養皿）**
+  - 全螢幕 3D 玻璃罩培育空間，即時呈現晶簇與發光菌的成長比例與成熟星塵特效，支援多培養槽切換與點數採收。
+- **🖼️ 專屬創作畫廊**
+  - 支援畫作上傳（含檔案大小限制與重複圖片雜湊驗證）、分類篩選、故事撰寫與自動完整度點數獎勵，作品同步掛載於 3D 房間牆面與畫架上。
+- **🛍️ 點數商城 & Studio 聯動**
+  - 可兌換 3D 家具、培育晶種、擴充培養皿與空間擴建許可證；串接 `CrystalTree 3D Studio` 一鍵打包 `.glb` 與縮圖寫入資料庫。
 
-瀏覽器開啟 `http://localhost:3000`。
+## 🛠️ 技術架構
 
-## 專案結構
+- **前端**：Vue 3、Vite、Vue Router 4、Bootstrap 5、Three.js
+- **後端**：Node.js、Express、Multer（檔案上傳）、JWT 身分驗證
+- **資料庫**：MongoDB / Mongoose
 
-```text
-CrystalTreeWeb/
-├─ package.json
-├─ server.js
-├─ README.md
-└─ public/
-   ├─ index.html
-   ├─ space.html
-   ├─ css/style.css
-   └─ js/main.js
-```
+## 🚀 本機安裝與啟動步驟
 
-## 本次首頁調整
-
-- 增加 Hero、About、Functions、Footer 區塊間距與留白。
-- 放大 Hero、About 與 Functions 的主視覺比例。
-- Start Your Journey 改為前往獨立的 `/space.html` 頁面；目前是待開發佔位頁。
-- Hero 輪播支援滑鼠拖曳、觸控滑動、點點切換與時間軸自動切換，並加入 3D 平行滑動效果。
-- About / Functions 標題先以大字呈現，隨捲動縮小，再顯示內容。
-- 移除 A PLACE TO KEEP 與 EXPLORE YOUR WORLD 裝飾文字。
-- Functions 改為逐項捲動呈現，右側主視覺固定並依目前項目切換。
-
-## 尚未完成
-
-- MongoDB、真正的會員註冊登入與密碼雜湊
-- 私人作品上傳與權限管理
-- 點數、培養與採收系統
-- Three.js 3D 房間與家具擺設
-- 正式圖片、Logo、社群連結
-
-登入與註冊目前只有前端示意，不會建立帳號或儲存密碼。Bootstrap 與 Google Fonts 使用 CDN，瀏覽器需要網路連線。
+1. **安裝前後端相依套件**
+   ```bash
+   npm install
+   cd client && npm install && cd ..
