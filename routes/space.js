@@ -1,11 +1,11 @@
 const express = require('express');
 const User = require('../models/User');
+const ShopItem = require('../models/ShopItem');
 const authMiddleware = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
-// 定義時光屋可培育的晶核與菌類圖鑑 (為了方便你測試，第一種設為 15 秒成熟)
-const SEED_CATALOG = {
+const DEFAULT_SEEDS = {
   star_crystal: {
     id: 'star_crystal',
     name: '星光碎晶核',
@@ -18,7 +18,7 @@ const SEED_CATALOG = {
   mint_fungus: {
     id: 'mint_fungus',
     name: '月光發光菌',
-    category: 'fungus',
+    category: 'mushroom',
     cost: 40,
     reward: 95,
     durationSeconds: 60,
@@ -35,17 +35,45 @@ const SEED_CATALOG = {
   }
 };
 
+// 計算下一個培養皿價格（起始 1600，買越多越貴，上限 6000）
+function getNextSlotCost(currentSlotCount) {
+  if (currentSlotCount >= 5) return null; // 最多 5 個培養槽
+  return Math.min(6000, 1600 + (currentSlotCount - 1) * 1500);
+}
+
+async function getMergedSeedMap() {
+  const map = { ...DEFAULT_SEEDS };
+  const dbSeeds = await ShopItem.find({ category: { $in: ['crystal', 'mushroom'] } }).lean();
+  dbSeeds.forEach((item) => {
+    const id = item._id.toString();
+    map[id] = {
+      id,
+      name: item.name,
+      category: item.category,
+      cost: item.price || 20,
+      reward: item.growConfig?.harvestCoins || 50,
+      durationSeconds: (item.growConfig?.growMinutes || 1) * 60,
+      color: item.category === 'crystal' ? '#6be39b' : '#6ec4e8',
+      modelUrl: item.modelUrl,
+      thumbnailUrl: item.thumbnailUrl
+    };
+  });
+  return map;
+}
+
 // 1. 取得玩家時光屋狀態與圖鑑: GET /api/space
 router.get('/', authMiddleware, async (req, res) => {
   try {
     const user = await User.findById(req.userId).select('-password');
     if (!user) return res.status(404).json({ message: '找不到使用者資料' });
 
-    // 確保舊帳號也有預設 2 個培養槽位
+    // 玩家一開始只有 1 個培養皿
     if (!user.cultivationSlots || user.cultivationSlots.length === 0) {
-      user.cultivationSlots = [{ slotIndex: 0 }, { slotIndex: 1 }];
+      user.cultivationSlots = [{ slotIndex: 0 }];
       await user.save();
     }
+
+    const seedMap = await getMergedSeedMap();
 
     res.json({
       user: {
@@ -53,10 +81,12 @@ router.get('/', authMiddleware, async (req, res) => {
         username: user.username,
         email: user.email,
         coins: user.coins,
-        roomLevel: user.roomLevel
+        roomLevel: user.roomLevel,
+        customObjectQuota: user.customObjectQuota || 0
       },
       slots: user.cultivationSlots,
-      catalog: Object.values(SEED_CATALOG)
+      nextSlotCost: getNextSlotCost(user.cultivationSlots.length),
+      catalog: Object.values(seedMap)
     });
   } catch (err) {
     console.error('讀取時光屋失敗:', err);
@@ -68,7 +98,8 @@ router.get('/', authMiddleware, async (req, res) => {
 router.post('/plant', authMiddleware, async (req, res) => {
   try {
     const { slotIndex, seedType } = req.body;
-    const seed = SEED_CATALOG[seedType];
+    const seedMap = await getMergedSeedMap();
+    const seed = seedMap[seedType];
     if (!seed) return res.status(400).json({ message: '無效的培育品種' });
 
     const user = await User.findById(req.userId);
@@ -82,7 +113,6 @@ router.post('/plant', authMiddleware, async (req, res) => {
       return res.status(400).json({ message: `點數不足！需要 ${seed.cost} 點數` });
     }
 
-    // 扣除點數並寫入播種時間
     user.coins -= seed.cost;
     slot.seedType = seed.id;
     slot.plantedAt = new Date();
@@ -91,7 +121,6 @@ router.post('/plant', authMiddleware, async (req, res) => {
     await user.save();
 
     res.json({
-      message: `已成功播種「${seed.name}」！`,
       coins: user.coins,
       slots: user.cultivationSlots
     });
@@ -113,7 +142,8 @@ router.post('/harvest', authMiddleware, async (req, res) => {
       return res.status(400).json({ message: '此培養槽目前沒有可採收的作物' });
     }
 
-    const seed = SEED_CATALOG[slot.seedType];
+    const seedMap = await getMergedSeedMap();
+    const seed = seedMap[slot.seedType];
     const requiredMs = (seed ? seed.durationSeconds : slot.harvestMinutes * 60) * 1000;
     const elapsedMs = Date.now() - new Date(slot.plantedAt).getTime();
 
@@ -125,20 +155,49 @@ router.post('/harvest', authMiddleware, async (req, res) => {
     const reward = seed ? seed.reward : 50;
     user.coins += reward;
 
-    // 清空槽位以供下次播種
     slot.seedType = null;
     slot.plantedAt = null;
 
     await user.save();
 
     res.json({
-      message: `採收成功！獲得 ✦ ${reward} 點數`,
+      reward,
       coins: user.coins,
       slots: user.cultivationSlots
     });
   } catch (err) {
     console.error('採收失敗:', err);
     res.status(500).json({ message: '採收過程發生錯誤' });
+  }
+});
+
+// 4. 購買額外培養皿: POST /api/space/buy-slot
+router.post('/buy-slot', authMiddleware, async (req, res) => {
+  try {
+    const user = await User.findById(req.userId);
+    if (!user) return res.status(404).json({ message: '找不到使用者' });
+
+    const currentCount = user.cultivationSlots.length;
+    const cost = getNextSlotCost(currentCount);
+    if (!cost) {
+      return res.status(400).json({ message: '已達到培養皿數量上限（5 個）！' });
+    }
+    if (user.coins < cost) {
+      return res.status(400).json({ message: `點數不足！購買培養皿需要 ✦ ${cost}` });
+    }
+
+    user.coins -= cost;
+    user.cultivationSlots.push({ slotIndex: currentCount });
+    await user.save();
+
+    res.json({
+      coins: user.coins,
+      slots: user.cultivationSlots,
+      nextSlotCost: getNextSlotCost(user.cultivationSlots.length)
+    });
+  } catch (err) {
+    console.error('購買培養皿失敗:', err);
+    res.status(500).json({ message: '購買培養皿失敗' });
   }
 });
 

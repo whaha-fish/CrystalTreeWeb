@@ -340,30 +340,39 @@ const crystalPalette = [
   { type: 'orange', src: '/images/Crystal-orange.png', glow: '#f4ac76' }
 ];
 
-// 對應 LOGO-Tree.png 上 8 個樹枝末端與分岔節點座標 (%)
+// 擴充為 14 個樹枝末端與分岔座標 (%)，讓樹冠更飽滿
 const branchAnchorPoints = [
-  { x: 25, y: 40 },
-  { x: 30, y: 27 },
-  { x: 39, y: 31 },
-  { x: 45, y: 22 },
-  { x: 56, y: 24 },
-  { x: 63, y: 31 },
-  { x: 71, y: 36 },
-  { x: 51, y: 44 }
+  { x: 24, y: 41 },
+  { x: 28, y: 33 },
+  { x: 31, y: 26 },
+  { x: 37, y: 32 },
+  { x: 40, y: 23 },
+  { x: 45, y: 21 },
+  { x: 47, y: 34 },
+  { x: 52, y: 27 },
+  { x: 56, y: 22 },
+  { x: 61, y: 29 },
+  { x: 65, y: 25 },
+  { x: 69, y: 34 },
+  { x: 73, y: 38 },
+  { x: 51, y: 43 }
 ];
 
-// 每次重新整理隨機抽出 6~8 個樹枝節點，賦予隨機顏色、尺寸與角度
+// 每次重新整理隨機抽出 10~14 個樹枝節點
 const generateRandomCrystalNodes = () => {
-  const count = Math.floor(Math.random() * 3) + 6; // 6 ~ 8 顆
+  const minCount = 10; // 最少顆數（想更密可再調高，但不可超過 branchAnchorPoints 總數）
+  const maxCount = branchAnchorPoints.length; // 最多 14 顆
+  const count = Math.floor(Math.random() * (maxCount - minCount + 1)) + minCount;
+
   const shuffledAnchors = [...branchAnchorPoints]
     .sort(() => Math.random() - 0.5)
     .slice(0, count);
 
   return shuffledAnchors.map((pt, idx) => {
     const chosen = crystalPalette[Math.floor(Math.random() * crystalPalette.length)];
-    const randomScale = +(0.65 + Math.random() * 0.55).toFixed(2); // 0.65 ~ 1.20 倍尺寸
-    const randomRotate = Math.round((Math.random() - 0.5) * 34); // -17° ~ +17° 自然微傾
-    const threshold = Math.round(12 + (idx / count) * 78); // 隨 12% ~ 90% 進度依序長出
+    const randomScale = +(0.65 + Math.random() * 0.5).toFixed(2);
+    const randomRotate = Math.round((Math.random() - 0.5) * 34);
+    const threshold = Math.round(10 + (idx / count) * 82);
 
     return {
       id: idx,

@@ -6,6 +6,7 @@ const artworkSchema = new mongoose.Schema({
   category: { type: String, default: '原創插畫' },
   story: { type: String, default: '', trim: true },
   imageUrl: { type: String, required: true },
+  imageHash: { type: String, default: '' },
   earnedCoins: { type: Number, default: 30 }
 }, { timestamps: true });
 

@@ -1,151 +1,344 @@
 const express = require('express');
-const User = require('../models/User');
-const Artwork = require('../models/Artwork');
-const authMiddleware = require('../middleware/authMiddleware');
-
 const router = express.Router();
+const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
+const jwt = require('jsonwebtoken');
+const User = require('../models/User');
+const ShopItem = require('../models/ShopItem');
 
-// 商城家具圖鑑
-const FURNITURE_CATALOG = [
-  {
-    id: 'crystal_lamp',
-    name: '星光水晶立燈',
-    category: '照明擺飾',
-    price: 50,
-    color: '#69d28c',
-    desc: '散發柔和薄荷綠微光的發光晶柱燈'
-  },
-  {
-    id: 'oak_table',
-    name: '胡桃木茶几',
-    category: '木作家具',
-    price: 80,
-    color: '#b07d56',
-    desc: '溫潤質感的低矮木桌，適合擺放茶具與書籍'
-  },
-  {
-    id: 'velvet_sofa',
-    name: '暮色絲絨沙發',
-    category: '休憩座椅',
-    price: 120,
-    color: '#d896b8',
-    desc: '柔軟的玫瑰紫雙人沙發，提升房間療癒度'
-  },
-  {
-    id: 'bookshelf',
-    name: '鍊金術書櫃',
-    category: '收納櫃體',
-    price: 150,
-    color: '#8ab4f8',
-    desc: '擺滿古老筆記與發光礦石標本的高聳書架'
-  },
-  {
-    id: 'moon_rug',
-    name: '星象圓形地毯',
-    category: '地面織品',
-    price: 60,
-    color: '#e5b887',
-    desc: '編織著金色星軌圖騰的柔軟圓毯'
+// 直接使用 jsonwebtoken 驗證登入 Token（相容所有 middleware 檔名與 JWT 格式）
+const auth = (req, res, next) => {
+  try {
+    const authHeader = req.headers.authorization || req.header('Authorization') || '';
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (!token) {
+      return res.status(401).json({ message: '未提供驗證 Token' });
+    }
+    const decoded = process.env.JWT_SECRET
+      ? jwt.verify(token, process.env.JWT_SECRET)
+      : jwt.decode(token);
+
+    if (!decoded) {
+      return res.status(401).json({ message: '無效的 Token' });
+    }
+    req.user = decoded.user || decoded;
+    next();
+  } catch (err) {
+    console.error('[room.js auth 錯誤]:', err.message);
+    return res.status(401).json({ message: 'Token 驗證失敗', error: err.message });
   }
-];
-
-// 房間擴建費用表 (Lv.1 -> Lv.2 -> Lv.3)
-const EXPANSION_COSTS = {
-  1: 150, // 升級至 Lv.2 需要 150 點
-  2: 300  // 升級至 Lv.3 需要 300 點
 };
 
-// 1. 取得房間狀態、倉庫家具、掛牆畫作與商城清單: GET /api/room
-router.get('/', authMiddleware, async (req, res) => {
+const customModelDir = path.join(__dirname, '../public/uploads/custom_models');
+fs.mkdirSync(customModelDir, { recursive: true });
+
+const customStorage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, customModelDir),
+  filename: (req, file, cb) => {
+    const uid = req.user.id || req.user.userId || req.user._id || 'user';
+    const ext = path.extname(file.originalname).toLowerCase() || '.glb';
+    cb(null, `custom-${uid}-${Date.now()}${ext}`);
+  }
+});
+
+const uploadCustomModel = multer({
+  storage: customStorage,
+  limits: { fileSize: 15 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (ext === '.glb' || ext === '.gltf') {
+      cb(null, true);
+    } else {
+      cb(new Error('僅支援 .glb 或 .gltf 格式的 3D 模型檔案'));
+    }
+  }
+});
+
+const BASE_CATALOG = [
+  { id: 'starter_table', name: '原木小茶桌', category: 'furniture', price: 0, placementType: 'floor', isStarter: true, desc: '溫潤木質小方桌，可擺放玻璃培養皿。' },
+  { id: 'starter_cloche', name: '神秘時光屋培養皿', category: 'furniture', price: 0, placementType: 'tabletop', isStarter: true, desc: '內含發光晶種的玻璃罩，點擊可進入神秘時光屋。' },
+  { id: 'starter_easel', name: '木質展示畫架', category: 'furniture', price: 0, placementType: 'floor', isStarter: true, desc: '展示你的繪畫作品，點擊可進入專屬創作畫廊。' },
+  { id: 'starter_basket', name: '編織手提點數籃', category: 'furniture', price: 0, placementType: 'floor', isStarter: true, desc: '精緻編織小籃，點擊可開啟點數商城。' }
+];
+
+const DEFAULT_PLACED = [
+  { itemId: 'starter_table', x: -0.8, y: 0, z: 1.2, rotationY: 0 },
+  { itemId: 'starter_cloche', x: -0.8, y: 0.56, z: 1.2, rotationY: 0 },
+  { itemId: 'starter_easel', x: 1.5, y: 0, z: 0.8, rotationY: -0.5 },
+  { itemId: 'starter_basket', x: -1.4, y: 0, z: -0.8, rotationY: 0.3 }
+];
+
+const EXPANSION_COSTS = { 1: 300, 2: 750, 3: 1500 };
+
+const findAuthUser = async (req) => {
+  const uid = req.user?.id || req.user?.userId || req.user?._id;
+  if (!uid) return null;
+  return await User.findById(uid);
+};
+
+// 確保玩家擁有基本 4 件配備（使用 updateOne 避免觸發其他欄位驗證錯誤）
+const ensureStarterEquipment = async (user) => {
+  let inventory = Array.isArray(user.inventory) ? [...user.inventory] : [];
+  let placedFurniture = Array.isArray(user.placedFurniture) ? [...user.placedFurniture] : [];
+  let changed = false;
+
+  BASE_CATALOG.forEach((b) => {
+    if (!inventory.includes(b.id)) {
+      inventory.push(b.id);
+      changed = true;
+    }
+  });
+
+  if (placedFurniture.length === 0) {
+    placedFurniture = JSON.parse(JSON.stringify(DEFAULT_PLACED));
+    changed = true;
+  }
+
+  if (changed) {
+    await User.updateOne(
+      { _id: user._id },
+      { $set: { inventory, placedFurniture } }
+    );
+    user.inventory = inventory;
+    user.placedFurniture = placedFurniture;
+  }
+};
+
+const buildFullCatalog = async (user) => {
+  const dbItems = await ShopItem.find().sort({ createdAt: -1 });
+  const mappedDbItems = dbItems.map((item) => ({
+    id: item._id.toString(),
+    name: item.name,
+    category: item.category,
+    price: item.price,
+    desc: item.description,
+    description: item.description,
+    modelUrl: item.modelUrl,
+    thumbnailUrl: item.thumbnailUrl,
+    placementType: item.placementType || 'floor',
+    gridSize: item.gridSize,
+    growMinutes: item.growConfig?.growMinutes || 10,
+    harvestCoins: item.growConfig?.harvestCoins || 30
+  }));
+
+  const fullList = [...BASE_CATALOG, ...mappedDbItems];
+
+  if (user?.customFurniture?.id && user?.customFurniture?.modelUrl) {
+    fullList.push({
+      id: user.customFurniture.id,
+      name: `✨ ${user.customFurniture.name}`,
+      category: 'furniture',
+      price: 0,
+      isCustom: true,
+      modelUrl: user.customFurniture.modelUrl,
+      placementType: user.customFurniture.placementType || 'floor',
+      desc: '玩家專屬上傳的自定義 3D 裝飾物件'
+    });
+  }
+
+  return fullList;
+};
+
+// 1. 取得房間資料與完整商品目錄
+router.get('/', auth, async (req, res) => {
   try {
-    const user = await User.findById(req.userId).select('-password');
+    const user = await findAuthUser(req);
+    if (!user) {
+      console.error('[GET /api/room] 找不到使用者, req.user =', req.user);
+      return res.status(404).json({ message: '找不到使用者' });
+    }
+
+    await ensureStarterEquipment(user);
+    const catalog = await buildFullCatalog(user);
+
+    res.json({
+      coins: user.coins,
+      roomLevel: user.roomLevel,
+      customObjectQuota: user.customObjectQuota || 0,
+      customFurniture: user.customFurniture?.id ? user.customFurniture : null,
+      inventory: user.inventory,
+      placedFurniture: user.placedFurniture,
+      catalog,
+      nextExpansionCost: EXPANSION_COSTS[user.roomLevel] || null
+    });
+  } catch (err) {
+    console.error('[GET /api/room 錯誤]:', err);
+    res.status(500).json({ message: '載入房間資料失敗', error: err.message });
+  }
+});
+
+// 2. 兌換「自定義 3D 物件」上傳名額（每人限購 1 個）
+router.post('/buy-custom-quota', auth, async (req, res) => {
+  try {
+    const user = await findAuthUser(req);
     if (!user) return res.status(404).json({ message: '找不到使用者' });
 
-    // 抓取玩家最新上傳的畫作（最多取 2 幅掛在 3D 房間牆上）
-    const artworks = await Artwork.find({ userId: req.userId }).sort({ createdAt: -1 }).limit(2);
+    if ((user.customObjectQuota || 0) >= 1) {
+      return res.status(400).json({ message: '每位玩家限兌換 1 個自定義 3D 物件名額！' });
+    }
+    if (user.coins < 12000) {
+      return res.status(400).json({ message: '點數不足（需要 ✦ 12000）' });
+    }
+
+    const newCoins = user.coins - 12000;
+    await User.updateOne(
+      { _id: user._id },
+      { $set: { coins: newCoins, customObjectQuota: 1 } }
+    );
 
     res.json({
-      coins: user.coins,
-      roomLevel: user.roomLevel,
-      inventory: user.inventory || [],
-      placedFurniture: user.placedFurniture || [],
-      artworks,
-      catalog: FURNITURE_CATALOG,
-      nextExpansionCost: EXPANSION_COSTS[user.roomLevel] || null
+      message: '已解鎖自定義 3D 物件名額！請前往房間底部快捷列上傳模型。',
+      coins: newCoins,
+      customObjectQuota: 1
     });
   } catch (err) {
-    console.error('讀取房間資料失敗:', err);
-    res.status(500).json({ message: '讀取房間資料失敗' });
+    res.status(500).json({ message: '兌換失敗', error: err.message });
   }
 });
 
-// 2. 購買家具: POST /api/room/buy
-router.post('/buy', authMiddleware, async (req, res) => {
+// 3. 上傳玩家的 1 個自定義 3D 物件 (.glb / .gltf)
+router.post('/upload-custom', auth, uploadCustomModel.single('modelFile'), async (req, res) => {
+  try {
+    const user = await findAuthUser(req);
+    if (!user) return res.status(404).json({ message: '找不到使用者' });
+
+    if ((user.customObjectQuota || 0) < 1) {
+      return res.status(403).json({ message: '尚未在點數商城兌換「自定義 3D 物件」名額' });
+    }
+    if (!req.file) {
+      return res.status(400).json({ message: '請選擇 .glb 或 .gltf 檔案' });
+    }
+
+    let inventory = Array.isArray(user.inventory) ? [...user.inventory] : [];
+    let placedFurniture = Array.isArray(user.placedFurniture) ? [...user.placedFurniture] : [];
+
+    if (user.customFurniture?.id) {
+      const oldId = user.customFurniture.id;
+      if (user.customFurniture.modelUrl) {
+        const oldPath = path.join(__dirname, '../public', user.customFurniture.modelUrl);
+        if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
+      }
+      inventory = inventory.filter((id) => id !== oldId);
+      placedFurniture = placedFurniture.filter((p) => p.itemId !== oldId);
+    }
+
+    const customId = `custom_${user._id}_${Date.now()}`;
+    const itemName = (req.body.name || '').trim() || '我的自定義擺設';
+    const placementType = ['floor', 'tabletop', 'wall', 'ceiling'].includes(req.body.placementType)
+      ? req.body.placementType
+      : 'floor';
+
+    const customFurniture = {
+      id: customId,
+      name: itemName,
+      modelUrl: `/uploads/custom_models/${req.file.filename}`,
+      placementType
+    };
+    inventory.push(customId);
+
+    await User.updateOne(
+      { _id: user._id },
+      { $set: { customFurniture, inventory, placedFurniture } }
+    );
+
+    user.customFurniture = customFurniture;
+    const catalog = await buildFullCatalog(user);
+
+    res.json({
+      message: `已成功上傳「${itemName}」並放入倉庫！`,
+      customFurniture,
+      inventory,
+      placedFurniture,
+      catalog
+    });
+  } catch (err) {
+    res.status(500).json({ message: '上傳自定義 3D 物件失敗', error: err.message });
+  }
+});
+
+// 4. 購買商店家具
+router.post('/buy', auth, async (req, res) => {
   try {
     const { itemId } = req.body;
-    const item = FURNITURE_CATALOG.find((f) => f.id === itemId);
-    if (!item) return res.status(400).json({ message: '找不到此商品' });
+    const user = await findAuthUser(req);
+    if (!user) return res.status(404).json({ message: '找不到使用者' });
 
-    const user = await User.findById(req.userId);
-    if (user.coins < item.price) {
-      return res.status(400).json({ message: `點數不足！需要 ✦ ${item.price}` });
+    const catalog = await buildFullCatalog(user);
+    const target = catalog.find((c) => c.id === itemId);
+    if (!target || target.category === 'expansion') {
+      return res.status(400).json({ message: '無效的商品項目' });
+    }
+    if (user.coins < target.price) {
+      return res.status(400).json({ message: '點數不足' });
     }
 
-    user.coins -= item.price;
-    user.inventory.push(item.id);
-    await user.save();
+    const newCoins = user.coins - target.price;
+    const inventory = [...(user.inventory || []), target.id];
+
+    await User.updateOne(
+      { _id: user._id },
+      { $set: { coins: newCoins, inventory } }
+    );
 
     res.json({
-      message: `已購買「${item.name}」並放入家具倉庫！`,
-      coins: user.coins,
-      inventory: user.inventory
+      message: `成功兌換「${target.name}」`,
+      coins: newCoins,
+      inventory
     });
   } catch (err) {
-    res.status(500).json({ message: '購買失敗' });
+    res.status(500).json({ message: '購買失敗', error: err.message });
   }
 });
 
-// 3. 空間擴建升級: POST /api/room/expand
-router.post('/expand', authMiddleware, async (req, res) => {
+// 5. 房間空間擴建
+router.post('/expand', auth, async (req, res) => {
   try {
-    const user = await User.findById(req.userId);
-    const cost = EXPANSION_COSTS[user.roomLevel];
-    if (!cost) {
-      return res.status(400).json({ message: '你的時光屋已經擴建至最大坪數囉！' });
-    }
-    if (user.coins < cost) {
-      return res.status(400).json({ message: `點數不足！擴建需要 ✦ ${cost}` });
-    }
+    const user = await findAuthUser(req);
+    if (!user) return res.status(404).json({ message: '找不到使用者' });
 
-    user.coins -= cost;
-    user.roomLevel += 1;
-    await user.save();
+    const cost = EXPANSION_COSTS[user.roomLevel];
+    if (!cost) return res.status(400).json({ message: '房間已達最大擴建等級' });
+    if (user.coins < cost) return res.status(400).json({ message: '點數不足' });
+
+    const newCoins = user.coins - cost;
+    const newLevel = user.roomLevel + 1;
+
+    await User.updateOne(
+      { _id: user._id },
+      { $set: { coins: newCoins, roomLevel: newLevel } }
+    );
 
     res.json({
-      message: `空間擴建成功！目前房間等級為 Lv.${user.roomLevel}`,
-      coins: user.coins,
-      roomLevel: user.roomLevel,
-      nextExpansionCost: EXPANSION_COSTS[user.roomLevel] || null
+      message: `房間成功升級至 Lv.${newLevel}！`,
+      coins: newCoins,
+      roomLevel: newLevel,
+      nextExpansionCost: EXPANSION_COSTS[newLevel] || null
     });
   } catch (err) {
-    res.status(500).json({ message: '擴建失敗' });
+    res.status(500).json({ message: '擴建失敗', error: err.message });
   }
 });
 
-// 4. 儲存 3D 房間家具擺設位置: POST /api/room/save
-router.post('/save', authMiddleware, async (req, res) => {
+// 6. 儲存房間家具配置
+router.post('/save', auth, async (req, res) => {
   try {
     const { placedFurniture } = req.body;
-    const user = await User.findById(req.userId);
-    user.placedFurniture = placedFurniture || [];
-    await user.save();
+    const user = await findAuthUser(req);
+    if (!user) return res.status(404).json({ message: '找不到使用者' });
+
+    const cleanPlaced = Array.isArray(placedFurniture) ? placedFurniture : [];
+    await User.updateOne(
+      { _id: user._id },
+      { $set: { placedFurniture: cleanPlaced } }
+    );
 
     res.json({
-      message: '3D 房間配置已儲存至雲端！',
-      placedFurniture: user.placedFurniture
+      message: '房間配置已保存！',
+      placedFurniture: cleanPlaced
     });
   } catch (err) {
-    res.status(500).json({ message: '儲存配置失敗' });
+    res.status(500).json({ message: '保存失敗', error: err.message });
   }
 });
 

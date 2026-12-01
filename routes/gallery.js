@@ -2,19 +2,18 @@ const express = require('express');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const Artwork = require('../models/Artwork');
 const User = require('../models/User');
 const authMiddleware = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
-// 確保上傳資料夾存在
 const uploadDir = path.join(__dirname, '../public/uploads');
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }
 
-// 設定 Multer 儲存規則與檔名
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, uploadDir),
   filename: (req, file, cb) => {
@@ -25,7 +24,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 8 * 1024 * 1024 }, // 限制單張最大 8MB
+  limits: { fileSize: 10 * 1024 * 1024 }, // 單張最大 10MB
   fileFilter: (req, file, cb) => {
     if (file.mimetype.startsWith('image/')) cb(null, true);
     else cb(new Error('僅支援上傳圖片格式檔案！'));
@@ -43,54 +42,74 @@ router.get('/', authMiddleware, async (req, res) => {
   }
 });
 
-// 2. 上傳新畫作並依完整度發放點數: POST /api/gallery/upload
-router.post('/upload', authMiddleware, upload.single('image'), async (req, res) => {
-  try {
-    if (!req.file) {
-      return res.status(400).json({ message: '請選擇要上傳的畫作圖片！' });
+// 2. 上傳新畫作（10MB 限制 + SHA-256 禁止重複圖片）: POST /api/gallery/upload
+router.post('/upload', authMiddleware, (req, res) => {
+  upload.single('image')(req, res, async (uploadErr) => {
+    if (uploadErr) {
+      if (uploadErr.code === 'LIMIT_FILE_SIZE') {
+        return res.status(400).json({ message: '圖片檔案超過 10MB 上限，請壓縮後再上傳！' });
+      }
+      return res.status(400).json({ message: uploadErr.message || '圖片上傳格式錯誤' });
     }
 
-    const { title, category, story } = req.body;
-    if (!title || !title.trim()) {
-      return res.status(400).json({ message: '請填寫作品名稱！' });
+    try {
+      if (!req.file) {
+        return res.status(400).json({ message: '請選擇要上傳的畫作圖片！' });
+      }
+
+      // 計算圖片 SHA-256 雜湊值檢查是否重複上傳
+      const fileBuffer = fs.readFileSync(req.file.path);
+      const imageHash = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+
+      const duplicateArt = await Artwork.findOne({ userId: req.userId, imageHash });
+      if (duplicateArt) {
+        fs.unlinkSync(req.file.path); // 刪除重複暫存檔
+        return res.status(400).json({
+          message: `⚠️ 你已經上傳過相同的圖片囉（作品：「${duplicateArt.title}」），請勿重複上傳！`
+        });
+      }
+
+      const { title, category, story } = req.body;
+      if (!title || !title.trim()) {
+        fs.unlinkSync(req.file.path);
+        return res.status(400).json({ message: '請填寫作品名稱！' });
+      }
+
+      let earnedCoins = 30;
+      if (category && category.trim()) earnedCoins += 15;
+      const cleanStory = (story || '').trim();
+      if (cleanStory.length >= 25) {
+        earnedCoins += 35;
+      } else if (cleanStory.length > 0) {
+        earnedCoins += 15;
+      }
+
+      const imageUrl = `/uploads/${req.file.filename}`;
+
+      const newArtwork = new Artwork({
+        userId: req.userId,
+        title: title.trim(),
+        category: category || '原創插畫',
+        story: cleanStory,
+        imageUrl,
+        imageHash,
+        earnedCoins
+      });
+      await newArtwork.save();
+
+      const user = await User.findById(req.userId);
+      user.coins += earnedCoins;
+      await user.save();
+
+      res.status(201).json({
+        artwork: newArtwork,
+        coins: user.coins
+      });
+    } catch (err) {
+      console.error('上傳畫作錯誤:', err);
+      res.status(500).json({ message: err.message || '上傳失敗，請稍後再試' });
     }
-
-    // --- 完整度自動算分邏輯 ---
-    let earnedCoins = 30; // 基礎分：上傳圖片 + 填寫名稱 (30點)
-    if (category && category.trim()) earnedCoins += 15; // 選擇分類 (+15點)
-    const cleanStory = (story || '').trim();
-    if (cleanStory.length >= 25) {
-      earnedCoins += 35; // 完整創作故事達 25 字以上 (+35點，滿分 80 點)
-    } else if (cleanStory.length > 0) {
-      earnedCoins += 15; // 簡短描述 (+15點)
-    }
-
-    const imageUrl = `/uploads/${req.file.filename}`;
-
-    const newArtwork = new Artwork({
-      userId: req.userId,
-      title: title.trim(),
-      category: category || '原創插畫',
-      story: cleanStory,
-      imageUrl,
-      earnedCoins
-    });
-    await newArtwork.save();
-
-    // 將獎勵點數加進使用者帳號
-    const user = await User.findById(req.userId);
-    user.coins += earnedCoins;
-    await user.save();
-
-    res.status(201).json({
-      message: `作品上傳成功！依據資料完整度獲得 ✦ ${earnedCoins} 點數`,
-      artwork: newArtwork,
-      coins: user.coins
-    });
-  } catch (err) {
-    console.error('上傳畫作錯誤:', err);
-    res.status(500).json({ message: err.message || '上傳失敗，請稍後再試' });
-  }
+  });
 });
 
 // 3. 刪除畫作: DELETE /api/gallery/:id
@@ -99,12 +118,11 @@ router.delete('/:id', authMiddleware, async (req, res) => {
     const artwork = await Artwork.findOne({ _id: req.params.id, userId: req.userId });
     if (!artwork) return res.status(404).json({ message: '找不到該作品' });
 
-    // 同步刪除實體圖片檔案
     const filePath = path.join(__dirname, '../public', artwork.imageUrl);
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
 
     await artwork.deleteOne();
-    res.json({ message: '作品已從畫廊移除' });
+    res.json({ deletedId: req.params.id });
   } catch (err) {
     res.status(500).json({ message: '刪除失敗' });
   }
