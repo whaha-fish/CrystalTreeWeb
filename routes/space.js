@@ -2,6 +2,7 @@ const express = require('express');
 const User = require('../models/User');
 const ShopItem = require('../models/ShopItem');
 const authMiddleware = require('../middleware/authMiddleware');
+const { isNonEmptyString } = require('../utils/security');
 
 const router = express.Router();
 
@@ -67,7 +68,6 @@ router.get('/', authMiddleware, async (req, res) => {
     const user = await User.findById(req.userId).select('-password');
     if (!user) return res.status(404).json({ message: '找不到使用者資料' });
 
-    // 玩家一開始只有 1 個培養皿
     if (!user.cultivationSlots || user.cultivationSlots.length === 0) {
       user.cultivationSlots = [{ slotIndex: 0 }];
       await user.save();
@@ -90,7 +90,7 @@ router.get('/', authMiddleware, async (req, res) => {
     });
   } catch (err) {
     console.error('讀取時光屋失敗:', err);
-    res.status(500).json({ message: '伺服器錯誤' });
+    res.status(500).json({ message: '伺服器錯誤，請稍後再試' });
   }
 });
 
@@ -98,8 +98,15 @@ router.get('/', authMiddleware, async (req, res) => {
 router.post('/plant', authMiddleware, async (req, res) => {
   try {
     const { slotIndex, seedType } = req.body;
+    if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= 5) {
+      return res.status(400).json({ message: '無效的培養槽編號' });
+    }
+    if (!isNonEmptyString(seedType, 100)) {
+      return res.status(400).json({ message: '無效的培育品種' });
+    }
+
     const seedMap = await getMergedSeedMap();
-    const seed = seedMap[seedType];
+    const seed = seedMap[seedType.trim()];
     if (!seed) return res.status(400).json({ message: '無效的培育品種' });
 
     const user = await User.findById(req.userId);
@@ -113,16 +120,31 @@ router.post('/plant', authMiddleware, async (req, res) => {
       return res.status(400).json({ message: `點數不足！需要 ${seed.cost} 點數` });
     }
 
-    user.coins -= seed.cost;
-    slot.seedType = seed.id;
-    slot.plantedAt = new Date();
-    slot.harvestMinutes = seed.durationSeconds / 60;
+    // 條件式原子扣款與播種，避免競態條件重複扣款
+    const updatedUser = await User.findOneAndUpdate(
+      {
+        _id: req.userId,
+        coins: { $gte: seed.cost },
+        cultivationSlots: { $elemMatch: { slotIndex, seedType: null } }
+      },
+      {
+        $inc: { coins: -seed.cost },
+        $set: {
+          'cultivationSlots.$.seedType': seed.id,
+          'cultivationSlots.$.plantedAt': new Date(),
+          'cultivationSlots.$.harvestMinutes': seed.durationSeconds / 60
+        }
+      },
+      { new: true }
+    );
 
-    await user.save();
+    if (!updatedUser) {
+      return res.status(400).json({ message: '無法播種，請重新確認培養槽與點數狀態' });
+    }
 
     res.json({
-      coins: user.coins,
-      slots: user.cultivationSlots
+      coins: updatedUser.coins,
+      slots: updatedUser.cultivationSlots
     });
   } catch (err) {
     console.error('播種失敗:', err);
@@ -134,6 +156,10 @@ router.post('/plant', authMiddleware, async (req, res) => {
 router.post('/harvest', authMiddleware, async (req, res) => {
   try {
     const { slotIndex } = req.body;
+    if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= 5) {
+      return res.status(400).json({ message: '無效的培養槽編號' });
+    }
+
     const user = await User.findById(req.userId);
     if (!user) return res.status(404).json({ message: '找不到使用者' });
 
@@ -153,17 +179,37 @@ router.post('/harvest', authMiddleware, async (req, res) => {
     }
 
     const reward = seed ? seed.reward : 50;
-    user.coins += reward;
 
-    slot.seedType = null;
-    slot.plantedAt = null;
+    // 原子更新防止連點重複採收領取點數
+    const updatedUser = await User.findOneAndUpdate(
+      {
+        _id: req.userId,
+        cultivationSlots: {
+          $elemMatch: {
+            slotIndex,
+            seedType: slot.seedType,
+            plantedAt: slot.plantedAt
+          }
+        }
+      },
+      {
+        $inc: { coins: reward },
+        $set: {
+          'cultivationSlots.$.seedType': null,
+          'cultivationSlots.$.plantedAt': null
+        }
+      },
+      { new: true }
+    );
 
-    await user.save();
+    if (!updatedUser) {
+      return res.status(400).json({ message: '此作物已被採收或狀態已變更' });
+    }
 
     res.json({
       reward,
-      coins: user.coins,
-      slots: user.cultivationSlots
+      coins: updatedUser.coins,
+      slots: updatedUser.cultivationSlots
     });
   } catch (err) {
     console.error('採收失敗:', err);
@@ -186,14 +232,28 @@ router.post('/buy-slot', authMiddleware, async (req, res) => {
       return res.status(400).json({ message: `點數不足！購買培養皿需要 ✦ ${cost}` });
     }
 
-    user.coins -= cost;
-    user.cultivationSlots.push({ slotIndex: currentCount });
-    await user.save();
+    // 確保當下 slot 數量未變且點數足夠才扣款並擴充
+    const updatedUser = await User.findOneAndUpdate(
+      {
+        _id: req.userId,
+        coins: { $gte: cost },
+        [`cultivationSlots.${currentCount}`]: { $exists: false }
+      },
+      {
+        $inc: { coins: -cost },
+        $push: { cultivationSlots: { slotIndex: currentCount } }
+      },
+      { new: true }
+    );
+
+    if (!updatedUser) {
+      return res.status(400).json({ message: '無法購買培養皿，請重新整理後再試' });
+    }
 
     res.json({
-      coins: user.coins,
-      slots: user.cultivationSlots,
-      nextSlotCost: getNextSlotCost(user.cultivationSlots.length)
+      coins: updatedUser.coins,
+      slots: updatedUser.cultivationSlots,
+      nextSlotCost: getNextSlotCost(updatedUser.cultivationSlots.length)
     });
   } catch (err) {
     console.error('購買培養皿失敗:', err);

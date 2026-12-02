@@ -9,3 +9,5 @@ npm --prefix client run build
 git add .
 git commit -m "完成四大核心模組：會員驗證、時光屋培育、畫廊算分、3D房間與商城"
 git push
+
+建議於正式對外公開或部署前，前往 Google Cloud Console 輪替 GOOGLE_CLIENT_SECRET，並同步更新 .env 中的 DEV_API_KEY（以及 3D Studio 端金鑰）。

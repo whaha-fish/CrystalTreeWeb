@@ -2,8 +2,10 @@ import { createRouter, createWebHistory } from 'vue-router';
 import HomeView from '../views/HomeView.vue';
 import SpaceView from '../views/SpaceView.vue';
 
+const routerBase = import.meta.env.BASE_URL.startsWith('.') ? '/' : import.meta.env.BASE_URL;
+
 const router = createRouter({
-  history: createWebHistory(import.meta.env.BASE_URL),
+  history: createWebHistory(routerBase),
   routes: [
     {
       path: '/',

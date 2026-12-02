@@ -30,7 +30,6 @@ const userSchema = new mongoose.Schema({
       harvestMinutes: { type: Number, default: 60 }
     }
   ],
-  customObjectQuota: { type: Number, default: 0 },
   customFurniture: {
     id: { type: String, default: '' },
     name: { type: String, default: '' },

@@ -5,7 +5,7 @@
       <div class="loading-tree-wrapper">
         <div ref="loadingTreeRef" class="tree-layer-stack">
           <!-- 光禿枯樹主體 -->
-          <img src="/images/LOGO-Tree.png" alt="晶神之樹" class="tree-layer-img" />
+          <img :src="treeLogoSrc" alt="晶神之樹" class="tree-layer-img" />
 
           <!-- 隨進度條依序在樹枝上長出的 6~8 顆隨機色彩與尺寸水晶 -->
           <div
@@ -43,7 +43,7 @@
           <!-- 無外框水晶樹 Logo（與 Loading 樹相同的隨機水晶配置） -->
           <span ref="navLogoRef" class="logo-box">
             <div class="tree-layer-stack">
-              <img src="/images/LOGO-Tree.png" alt="CrystalTree Logo" class="tree-layer-img" />
+              <img :src="treeLogoSrc" alt="CrystalTree Logo" class="tree-layer-img" />
               <div
                 v-for="node in crystalNodes"
                 :key="node.id"
@@ -333,11 +333,13 @@ const loadingTreeRef = ref(null);
 const loadingTextGroup = ref(null);
 const navLogoRef = ref(null);
 
+const treeLogoSrc = './images/LOGO-Tree.png';
+
 const crystalPalette = [
-  { type: 'green', src: '/images/Crystal-green.png', glow: '#7cd9a8' },
-  { type: 'blue', src: '/images/Crystal-blue.png', glow: '#6ec4e8' },
-  { type: 'red', src: '/images/Crystal-red.png', glow: '#f59aa8' },
-  { type: 'orange', src: '/images/Crystal-orange.png', glow: '#f4ac76' }
+  { type: 'green', src: './images/Crystal-green.png', glow: '#7cd9a8' },
+  { type: 'blue', src: './images/Crystal-blue.png', glow: '#6ec4e8' },
+  { type: 'red', src: './images/Crystal-red.png', glow: '#f59aa8' },
+  { type: 'orange', src: './images/Crystal-orange.png', glow: '#f4ac76' }
 ];
 
 // 擴充為 14 個樹枝末端與分岔座標 (%)，讓樹冠更飽滿
@@ -474,9 +476,17 @@ const handleMouseSparkle = (e) => {
   const size = gsap.utils.random(6, 15);
   const color = sparkleColors[Math.floor(Math.random() * sparkleColors.length)];
 
-  star.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${color}">
-    <path d="M12 0L14.8 9.2L24 12L14.8 14.8L12 24L9.2 14.8L0 12L9.2 9.2L12 0Z"/>
-  </svg>`;
+  // 使用安全 DOM API 建立 SVG 粒子，避免 innerHTML 字串注入風險
+  const svgNs = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNs, 'svg');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', color);
+  const pathEl = document.createElementNS(svgNs, 'path');
+  pathEl.setAttribute('d', 'M12 0L14.8 9.2L24 12L14.8 14.8L12 24L9.2 14.8L0 12L9.2 9.2L12 0Z');
+  svg.appendChild(pathEl);
+  star.appendChild(svg);
   star.style.filter = `drop-shadow(0 0 6px ${color})`;
   sparkleLayer.value.appendChild(star);
 
@@ -573,7 +583,8 @@ const handleLogout = () => {
 };
 
 const loginWithGoogle = () => {
-  window.location.href = 'http://localhost:3000/api/auth/google';
+  // 改用相對路徑觸發 OAuth 流程（開發時由 Vite proxy 轉送，正式環境同源存取）
+  window.location.href = '/api/auth/google';
 };
 
 const startJourney = () => {

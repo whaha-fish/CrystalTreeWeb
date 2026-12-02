@@ -3,42 +3,30 @@ const router = express.Router();
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
-const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 const User = require('../models/User');
 const ShopItem = require('../models/ShopItem');
-
-// 直接使用 jsonwebtoken 驗證登入 Token（相容所有 middleware 檔名與 JWT 格式）
-const auth = (req, res, next) => {
-  try {
-    const authHeader = req.headers.authorization || req.header('Authorization') || '';
-    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-    if (!token) {
-      return res.status(401).json({ message: '未提供驗證 Token' });
-    }
-    const decoded = process.env.JWT_SECRET
-      ? jwt.verify(token, process.env.JWT_SECRET)
-      : jwt.decode(token);
-
-    if (!decoded) {
-      return res.status(401).json({ message: '無效的 Token' });
-    }
-    req.user = decoded.user || decoded;
-    next();
-  } catch (err) {
-    console.error('[room.js auth 錯誤]:', err.message);
-    return res.status(401).json({ message: 'Token 驗證失敗', error: err.message });
-  }
-};
+const authMiddleware = require('../middleware/authMiddleware');
+const {
+  safeUnlinkUpload,
+  cleanupTempFiles,
+  isNonEmptyString,
+  isFiniteNumber
+} = require('../utils/security');
 
 const customModelDir = path.join(__dirname, '../public/uploads/custom_models');
 fs.mkdirSync(customModelDir, { recursive: true });
 
+const ALLOWED_MODEL_EXTS = new Set(['.glb', '.gltf']);
+const ALLOWED_PLACEMENTS = new Set(['floor', 'tabletop', 'wall', 'ceiling']);
+
 const customStorage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, customModelDir),
   filename: (req, file, cb) => {
-    const uid = req.user.id || req.user.userId || req.user._id || 'user';
-    const ext = path.extname(file.originalname).toLowerCase() || '.glb';
-    cb(null, `custom-${uid}-${Date.now()}${ext}`);
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const safeExt = ALLOWED_MODEL_EXTS.has(ext) ? ext : '.glb';
+    const randomPart = crypto.randomBytes(4).toString('hex');
+    cb(null, `custom-${req.userId}-${Date.now()}-${randomPart}${safeExt}`);
   }
 });
 
@@ -46,11 +34,11 @@ const uploadCustomModel = multer({
   storage: customStorage,
   limits: { fileSize: 15 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase();
-    if (ext === '.glb' || ext === '.gltf') {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (ALLOWED_MODEL_EXTS.has(ext)) {
       cb(null, true);
     } else {
-      cb(new Error('僅支援 .glb 或 .gltf 格式的 3D 模型檔案'));
+      cb(new Error('INVALID_MODEL_FORMAT'));
     }
   }
 });
@@ -71,15 +59,9 @@ const DEFAULT_PLACED = [
 
 const EXPANSION_COSTS = { 1: 300, 2: 750, 3: 1500 };
 
-const findAuthUser = async (req) => {
-  const uid = req.user?.id || req.user?.userId || req.user?._id;
-  if (!uid) return null;
-  return await User.findById(uid);
-};
-
-// 確保玩家擁有基本 4 件配備（使用 updateOne 避免觸發其他欄位驗證錯誤）
+// 確保玩家擁有基本 4 件配備
 const ensureStarterEquipment = async (user) => {
-  let inventory = Array.isArray(user.inventory) ? [...user.inventory] : [];
+  const inventory = Array.isArray(user.inventory) ? [...user.inventory] : [];
   let placedFurniture = Array.isArray(user.placedFurniture) ? [...user.placedFurniture] : [];
   let changed = false;
 
@@ -140,12 +122,11 @@ const buildFullCatalog = async (user) => {
   return fullList;
 };
 
-// 1. 取得房間資料與完整商品目錄
-router.get('/', auth, async (req, res) => {
+// 1. 取得房間資料與完整商品目錄: GET /api/room
+router.get('/', authMiddleware, async (req, res) => {
   try {
-    const user = await findAuthUser(req);
+    const user = await User.findById(req.userId);
     if (!user) {
-      console.error('[GET /api/room] 找不到使用者, req.user =', req.user);
       return res.status(404).json({ message: '找不到使用者' });
     }
 
@@ -164,14 +145,14 @@ router.get('/', auth, async (req, res) => {
     });
   } catch (err) {
     console.error('[GET /api/room 錯誤]:', err);
-    res.status(500).json({ message: '載入房間資料失敗', error: err.message });
+    res.status(500).json({ message: '載入房間資料失敗' });
   }
 });
 
-// 2. 兌換「自定義 3D 物件」上傳名額（每人限購 1 個）
-router.post('/buy-custom-quota', auth, async (req, res) => {
+// 2. 兌換「自定義 3D 物件」上傳名額（每人限購 1 個）: POST /api/room/buy-custom-quota
+router.post('/buy-custom-quota', authMiddleware, async (req, res) => {
   try {
-    const user = await findAuthUser(req);
+    const user = await User.findById(req.userId);
     if (!user) return res.status(404).json({ message: '找不到使用者' });
 
     if ((user.customObjectQuota || 0) >= 1) {
@@ -181,153 +162,235 @@ router.post('/buy-custom-quota', auth, async (req, res) => {
       return res.status(400).json({ message: '點數不足（需要 ✦ 12000）' });
     }
 
-    const newCoins = user.coins - 12000;
-    await User.updateOne(
-      { _id: user._id },
-      { $set: { coins: newCoins, customObjectQuota: 1 } }
+    // 條件式原子扣款，避免高併發重複兌換
+    const updatedUser = await User.findOneAndUpdate(
+      {
+        _id: req.userId,
+        coins: { $gte: 12000 },
+        customObjectQuota: { $ne: 1 }
+      },
+      {
+        $inc: { coins: -12000 },
+        $set: { customObjectQuota: 1 }
+      },
+      { new: true }
     );
+
+    if (!updatedUser) {
+      return res.status(400).json({ message: '無法完成兌換，請確認點數與名額狀態' });
+    }
 
     res.json({
       message: '已解鎖自定義 3D 物件名額！請前往房間底部快捷列上傳模型。',
-      coins: newCoins,
+      coins: updatedUser.coins,
       customObjectQuota: 1
     });
   } catch (err) {
-    res.status(500).json({ message: '兌換失敗', error: err.message });
+    console.error('[POST /api/room/buy-custom-quota 錯誤]:', err);
+    res.status(500).json({ message: '兌換失敗，請稍後再試' });
   }
 });
 
-// 3. 上傳玩家的 1 個自定義 3D 物件 (.glb / .gltf)
-router.post('/upload-custom', auth, uploadCustomModel.single('modelFile'), async (req, res) => {
-  try {
-    const user = await findAuthUser(req);
-    if (!user) return res.status(404).json({ message: '找不到使用者' });
-
-    if ((user.customObjectQuota || 0) < 1) {
-      return res.status(403).json({ message: '尚未在點數商城兌換「自定義 3D 物件」名額' });
-    }
-    if (!req.file) {
-      return res.status(400).json({ message: '請選擇 .glb 或 .gltf 檔案' });
-    }
-
-    let inventory = Array.isArray(user.inventory) ? [...user.inventory] : [];
-    let placedFurniture = Array.isArray(user.placedFurniture) ? [...user.placedFurniture] : [];
-
-    if (user.customFurniture?.id) {
-      const oldId = user.customFurniture.id;
-      if (user.customFurniture.modelUrl) {
-        const oldPath = path.join(__dirname, '../public', user.customFurniture.modelUrl);
-        if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
+// 3. 上傳玩家的 1 個自定義 3D 物件 (.glb / .gltf): POST /api/room/upload-custom
+router.post('/upload-custom', authMiddleware, (req, res) => {
+  uploadCustomModel.single('modelFile')(req, res, async (uploadErr) => {
+    if (uploadErr) {
+      if (uploadErr.code === 'LIMIT_FILE_SIZE') {
+        return res.status(400).json({ message: '3D 模型檔案不可超過 15MB 上限' });
       }
-      inventory = inventory.filter((id) => id !== oldId);
-      placedFurniture = placedFurniture.filter((p) => p.itemId !== oldId);
+      if (uploadErr.message === 'INVALID_MODEL_FORMAT') {
+        return res.status(400).json({ message: '僅支援 .glb 或 .gltf 格式的 3D 模型檔案' });
+      }
+      return res.status(400).json({ message: '模型檔案上傳格式錯誤' });
     }
 
-    const customId = `custom_${user._id}_${Date.now()}`;
-    const itemName = (req.body.name || '').trim() || '我的自定義擺設';
-    const placementType = ['floor', 'tabletop', 'wall', 'ceiling'].includes(req.body.placementType)
-      ? req.body.placementType
-      : 'floor';
+    try {
+      const user = await User.findById(req.userId);
+      if (!user) {
+        cleanupTempFiles(req.file?.path);
+        return res.status(404).json({ message: '找不到使用者' });
+      }
 
-    const customFurniture = {
-      id: customId,
-      name: itemName,
-      modelUrl: `/uploads/custom_models/${req.file.filename}`,
-      placementType
-    };
-    inventory.push(customId);
+      if ((user.customObjectQuota || 0) < 1) {
+        cleanupTempFiles(req.file?.path);
+        return res.status(403).json({ message: '尚未在點數商城兌換「自定義 3D 物件」名額' });
+      }
+      if (!req.file) {
+        return res.status(400).json({ message: '請選擇 .glb 或 .gltf 檔案' });
+      }
 
-    await User.updateOne(
-      { _id: user._id },
-      { $set: { customFurniture, inventory, placedFurniture } }
-    );
+      const rawName = req.body?.name;
+      if (rawName !== undefined && typeof rawName !== 'string') {
+        cleanupTempFiles(req.file.path);
+        return res.status(400).json({ message: '擺設名稱格式不正確' });
+      }
 
-    user.customFurniture = customFurniture;
-    const catalog = await buildFullCatalog(user);
+      const itemName = isNonEmptyString(rawName, 40) ? rawName.trim() : '我的自定義擺設';
+      const placementType =
+        typeof req.body?.placementType === 'string' && ALLOWED_PLACEMENTS.has(req.body.placementType)
+          ? req.body.placementType
+          : 'floor';
 
-    res.json({
-      message: `已成功上傳「${itemName}」並放入倉庫！`,
-      customFurniture,
-      inventory,
-      placedFurniture,
-      catalog
-    });
-  } catch (err) {
-    res.status(500).json({ message: '上傳自定義 3D 物件失敗', error: err.message });
-  }
+      let inventory = Array.isArray(user.inventory) ? [...user.inventory] : [];
+      let placedFurniture = Array.isArray(user.placedFurniture) ? [...user.placedFurniture] : [];
+
+      if (user.customFurniture?.id) {
+        const oldId = user.customFurniture.id;
+        safeUnlinkUpload(user.customFurniture.modelUrl);
+        inventory = inventory.filter((id) => id !== oldId);
+        placedFurniture = placedFurniture.filter((p) => p.itemId !== oldId);
+      }
+
+      const customId = `custom_${user._id}_${Date.now()}`;
+      const customFurniture = {
+        id: customId,
+        name: itemName,
+        modelUrl: `/uploads/custom_models/${req.file.filename}`,
+        placementType
+      };
+      inventory.push(customId);
+
+      await User.updateOne(
+        { _id: user._id },
+        { $set: { customFurniture, inventory, placedFurniture } }
+      );
+
+      user.customFurniture = customFurniture;
+      const catalog = await buildFullCatalog(user);
+
+      res.json({
+        message: `已成功上傳「${itemName}」並放入倉庫！`,
+        customFurniture,
+        inventory,
+        placedFurniture,
+        catalog
+      });
+    } catch (err) {
+      cleanupTempFiles(req.file?.path);
+      console.error('[POST /api/room/upload-custom 錯誤]:', err);
+      res.status(500).json({ message: '上傳自定義 3D 物件失敗' });
+    }
+  });
 });
 
-// 4. 購買商店家具
-router.post('/buy', auth, async (req, res) => {
+// 4. 購買商店家具: POST /api/room/buy
+router.post('/buy', authMiddleware, async (req, res) => {
   try {
     const { itemId } = req.body;
-    const user = await findAuthUser(req);
+    if (!isNonEmptyString(itemId, 100)) {
+      return res.status(400).json({ message: '請提供有效的商品項目編號' });
+    }
+
+    const user = await User.findById(req.userId);
     if (!user) return res.status(404).json({ message: '找不到使用者' });
 
     const catalog = await buildFullCatalog(user);
-    const target = catalog.find((c) => c.id === itemId);
-    if (!target || target.category === 'expansion') {
-      return res.status(400).json({ message: '無效的商品項目' });
+    const target = catalog.find((c) => c.id === itemId.trim());
+    if (!target || target.category === 'expansion' || target.category === 'crystal' || target.category === 'mushroom') {
+      return res.status(400).json({ message: '無效的家具商品項目' });
+    }
+    if (target.isStarter || target.isCustom) {
+      return res.status(400).json({ message: '此項目無法透過商城重複購買' });
     }
     if (user.coins < target.price) {
       return res.status(400).json({ message: '點數不足' });
     }
 
-    const newCoins = user.coins - target.price;
-    const inventory = [...(user.inventory || []), target.id];
-
-    await User.updateOne(
-      { _id: user._id },
-      { $set: { coins: newCoins, inventory } }
+    // 條件式原子扣款並加入倉庫
+    const updatedUser = await User.findOneAndUpdate(
+      { _id: req.userId, coins: { $gte: target.price } },
+      { $inc: { coins: -target.price }, $push: { inventory: target.id } },
+      { new: true }
     );
+    if (!updatedUser) {
+      return res.status(400).json({ message: '點數不足或購買條件已變更' });
+    }
 
     res.json({
       message: `成功兌換「${target.name}」`,
-      coins: newCoins,
-      inventory
+      coins: updatedUser.coins,
+      inventory: updatedUser.inventory
     });
   } catch (err) {
-    res.status(500).json({ message: '購買失敗', error: err.message });
+    console.error('[POST /api/room/buy 錯誤]:', err);
+    res.status(500).json({ message: '購買失敗，請稍後再試' });
   }
 });
 
-// 5. 房間空間擴建
-router.post('/expand', auth, async (req, res) => {
+// 5. 房間空間擴建: POST /api/room/expand
+router.post('/expand', authMiddleware, async (req, res) => {
   try {
-    const user = await findAuthUser(req);
+    const user = await User.findById(req.userId);
     if (!user) return res.status(404).json({ message: '找不到使用者' });
 
     const cost = EXPANSION_COSTS[user.roomLevel];
     if (!cost) return res.status(400).json({ message: '房間已達最大擴建等級' });
     if (user.coins < cost) return res.status(400).json({ message: '點數不足' });
 
-    const newCoins = user.coins - cost;
-    const newLevel = user.roomLevel + 1;
-
-    await User.updateOne(
-      { _id: user._id },
-      { $set: { coins: newCoins, roomLevel: newLevel } }
+    const updatedUser = await User.findOneAndUpdate(
+      { _id: req.userId, roomLevel: user.roomLevel, coins: { $gte: cost } },
+      { $inc: { coins: -cost, roomLevel: 1 } },
+      { new: true }
     );
+    if (!updatedUser) {
+      return res.status(400).json({ message: '無法完成擴建，請重新整理後再試' });
+    }
 
     res.json({
-      message: `房間成功升級至 Lv.${newLevel}！`,
-      coins: newCoins,
-      roomLevel: newLevel,
-      nextExpansionCost: EXPANSION_COSTS[newLevel] || null
+      message: `房間成功升級至 Lv.${updatedUser.roomLevel}！`,
+      coins: updatedUser.coins,
+      roomLevel: updatedUser.roomLevel,
+      nextExpansionCost: EXPANSION_COSTS[updatedUser.roomLevel] || null
     });
   } catch (err) {
-    res.status(500).json({ message: '擴建失敗', error: err.message });
+    console.error('[POST /api/room/expand 錯誤]:', err);
+    res.status(500).json({ message: '擴建失敗，請稍後再試' });
   }
 });
 
-// 6. 儲存房間家具配置
-router.post('/save', auth, async (req, res) => {
+// 6. 儲存房間家具配置: POST /api/room/save
+router.post('/save', authMiddleware, async (req, res) => {
   try {
     const { placedFurniture } = req.body;
-    const user = await findAuthUser(req);
+    if (!Array.isArray(placedFurniture) || placedFurniture.length > 200) {
+      return res.status(400).json({ message: '房間配置資料格式或數量不正確' });
+    }
+
+    const user = await User.findById(req.userId);
     if (!user) return res.status(404).json({ message: '找不到使用者' });
 
-    const cleanPlaced = Array.isArray(placedFurniture) ? placedFurniture : [];
+    // 統計玩家實際擁有的家具數量，避免寫入未持有項目或異常座標
+    const ownedCounts = {};
+    (user.inventory || []).forEach((id) => {
+      ownedCounts[id] = (ownedCounts[id] || 0) + 1;
+    });
+
+    const cleanPlaced = [];
+    for (const entry of placedFurniture) {
+      if (!entry || typeof entry !== 'object' || !isNonEmptyString(entry.itemId, 100)) {
+        return res.status(400).json({ message: '家具項目資料無效' });
+      }
+      const id = entry.itemId.trim();
+      if (!ownedCounts[id] || ownedCounts[id] <= 0) {
+        return res.status(400).json({ message: '包含尚未擁有的家具項目或數量超過上限' });
+      }
+
+      const x = Number(entry.x ?? 0);
+      const y = Number(entry.y ?? 0);
+      const z = Number(entry.z ?? 0);
+      const rotationY = Number(entry.rotationY ?? 0);
+
+      if (
+        !isFiniteNumber(x) || !isFiniteNumber(y) || !isFiniteNumber(z) || !isFiniteNumber(rotationY) ||
+        Math.abs(x) > 50 || Math.abs(y) > 50 || Math.abs(z) > 50 || Math.abs(rotationY) > 1000
+      ) {
+        return res.status(400).json({ message: '家具座標數值超出有效範圍' });
+      }
+
+      ownedCounts[id] -= 1;
+      cleanPlaced.push({ itemId: id, x, y, z, rotationY });
+    }
+
     await User.updateOne(
       { _id: user._id },
       { $set: { placedFurniture: cleanPlaced } }
@@ -338,7 +401,8 @@ router.post('/save', auth, async (req, res) => {
       placedFurniture: cleanPlaced
     });
   } catch (err) {
-    res.status(500).json({ message: '保存失敗', error: err.message });
+    console.error('[POST /api/room/save 錯誤]:', err);
+    res.status(500).json({ message: '保存失敗，請稍後再試' });
   }
 });
 

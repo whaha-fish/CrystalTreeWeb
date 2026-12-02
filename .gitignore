@@ -2,10 +2,18 @@
 node_modules/
 client/node_modules/
 
-# 忽略打包輸出與系統暫存檔
+# 忽略打包輸出、日誌與系統暫存檔
 client/dist/
+*.log
+npm-debug.log*
 .DS_Store
 Thumbs.db
 
-# 忽略環境變數 (未來放 MongoDB 連線密碼時絕對不能傳上公開網路)
+# 忽略環境變數檔案（僅保留範本檔）
 .env
+.env.*
+!.env.example
+
+# 忽略使用者上傳的測試與 runtime 檔案
+public/uploads/*
+!public/uploads/.gitkeep
