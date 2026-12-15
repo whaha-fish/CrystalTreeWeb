@@ -168,8 +168,12 @@
           </div>
 
           <div class="col-lg-6 offset-lg-1">
-            <div ref="aboutBox" class="preview-box">
-              <span class="text-secondary">網站世界觀與概念展示圖</span>
+            <div ref="aboutBox" class="preview-box p-0 overflow-hidden">
+              <img
+                src="/images/about-room.png"
+                alt="CrystalTree 3D 房間世界觀展示圖"
+                class="w-100 h-100 object-fit-cover"
+              />
             </div>
           </div>
         </div>
@@ -202,14 +206,39 @@
           </div>
 
           <div class="col-lg-6 offset-lg-1 func-bg-layer">
-            <div ref="funcBox" class="preview-box flex-column p-4 text-center">
-              <div :key="activeFuncIndex" class="func-detail-switch">
-                <h4 class="text-warning mb-3" style="font-family: 'Cormorant Garamond', serif; font-size: 1.9rem;">
+            <div
+              ref="funcBox"
+              class="preview-box position-relative overflow-hidden p-0 text-center"
+            >
+              <!-- 1. 滿版背景圖片層 -->
+              <img
+                v-if="functionList[activeFuncIndex]?.image"
+                :key="'img-' + activeFuncIndex"
+                :src="functionList[activeFuncIndex].image"
+                :alt="functionList[activeFuncIndex].title"
+                class="position-absolute top-0 start-0 w-100 h-100 object-fit-cover func-detail-switch"
+                style="z-index: 1;"
+              />
+          
+              <!-- 2. 32% 半透明黑底與上方文字內容層 -->
+              <div
+                :key="'text-' + activeFuncIndex"
+                class="func-detail-switch position-relative w-100 h-100 d-flex flex-column justify-content-center align-items-center p-4"
+                style="z-index: 2; background-color: rgba(0, 0, 0, 0.32);"
+              >
+                <h4
+                  class="text-warning mb-3"
+                  style="font-family: 'Cormorant Garamond', serif; font-size: 1.9rem; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);"
+                >
                   {{ functionList[activeFuncIndex].title }}
                 </h4>
-                <p class="text-light-50 px-lg-4 lh-lg">{{ functionList[activeFuncIndex].detail }}</p>
+                <p
+                  class="text-light px-lg-4 lh-lg mb-0"
+                  style="text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);"
+                >
+                  {{ functionList[activeFuncIndex].detail }}
+                </p>
               </div>
-              <small class="text-secondary mt-auto d-none d-lg-block">(Scroll down or click left menu text to switch features)</small>
             </div>
           </div>
         </div>
@@ -599,10 +628,10 @@ const startJourney = () => {
 // 4. 無縫循環可拖曳大圖軌道
 // ==========================================
 const slides = ref([
-  { title: '專屬創作畫廊', desc: '上傳你的繪畫作品，系統將依據完整度發放點數', img: 'https://picsum.photos/1200/720?random=11' },
-  { title: '神秘時光屋', desc: '培育發光水晶與稀有菌類，定時採收賺取資源', img: 'https://picsum.photos/1200/720?random=12' },
-  { title: '3D 療癒空間', desc: '使用點數兌換家具，自由旋轉擺設你的房間', img: 'https://picsum.photos/1200/720?random=13' },
-  { title: '空間擴建計畫', desc: '解鎖更大坪數，展示更多收藏與畫作', img: 'https://picsum.photos/1200/720?random=14' }
+  { title: '專屬創作畫廊', desc: '上傳你的繪畫作品，系統將依據完整度發放點數', img: '/images/about-room.png' },
+  { title: '神秘時光屋', desc: '培育發光水晶與稀有菌類，定時採收賺取資源', img: '/images/host-creations.png' },
+  { title: '3D 療癒空間', desc: '使用點數兌換家具，自由旋轉擺設你的房間', img: '/images/plant-crystals.png' },
+  { title: '空間擴建計畫', desc: '解鎖更大坪數，展示更多收藏與畫作', img: '/images/shop-buying.png' }
 ]);
 
 const loopedSlides = computed(() => {
@@ -731,17 +760,37 @@ const resumeAutoPlay = () => startTimer();
 // ==========================================
 // 5. About 與 Functions GSAP 滾動鎖定動畫
 // ==========================================
-const aboutFullText = '歡迎來到「CrystalTree」。這是一個結合創作展示與療癒養成的個人空間。在這裡，你可以上傳自己的繪畫作品，並在時光屋中培育神秘的水晶與發光菌類，累積點數打造專屬的 3D 房間。';
+const aboutFullText = '歡迎來到「CrystalTree」。這是一個結合創作展示與療癒養成的個人空間。在這裡，你可以上傳自己的繪畫作品，並在時光屋中培育神秘的水晶與發光菌類，累積點數打造專屬的 3D 空間。';
 const displayedAboutText = ref('');
 const aboutTypingActive = ref(false);
 
 const activeFuncIndex = ref(0);
 const functionList = ref([
-  { title: 'How to get Coins?', detail: '透過時光屋採收成熟的水晶與菌類，或完整填寫上傳畫作的名稱、故事與分類，即可獲得對應虛擬點數。' },
-  { title: 'Plant', detail: '在時光屋中播種不同屬性的孢子與晶核，隨著真實時間推移觀察它們成長。' },
-  { title: 'Export your Art', detail: '支援上傳個人插畫作品，系統會自動裱框並展示於你的個人主頁與 3D 房間牆面上。' },
-  { title: 'Decorate your Home', detail: 'PC 版提供完整 3D 固定視角編輯器，可自由擺放、旋轉家具；手機版亦可隨時預覽配置。' },
-  { title: 'Buying Stuff', detail: '前往點數商城選購風格家具、特殊晶種以及房間擴建許可證。' }
+  {
+    title: 'How to get Points?',
+    detail: '透過時光屋採收成熟的水晶與菌類，或完整填寫上傳畫作的名稱、故事與分類，即可獲得對應虛擬點數。',
+    image: '/images/get-points.png'
+  },
+  {
+    title: 'Plant',
+    detail: '在時光屋中播種不同屬性的孢子與晶核，隨著真實時間推移觀察它們成長。',
+    image: '/images/plant-crystals.png'
+  },
+  {
+    title: 'Export your Art',
+    detail: '支援上傳個人插畫作品，系統會自動裱框並展示於你的個人主頁與 3D 房間牆面上。',
+    image: '/images/host-creations.png'
+  },
+  {
+    title: 'Decorate your Home',
+    detail: 'PC 版提供完整 3D 固定視角編輯器，可自由擺放、旋轉家具；手機版則提供即時預覽模式。',
+    image: '/images/about-room.png'
+  },
+  {
+    title: 'Buying Stuff',
+    detail: '前往點數商城選購風格家具、特殊晶種以及房間擴建許可證。',
+    image: '/images/shop-buying.png'
+  }
 ]);
 
 const displayedFuncTitles = ref(functionList.value.map(() => ''));
