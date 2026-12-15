@@ -47,6 +47,8 @@ const init = () => {
   controls.minDistance = 1.5;
   controls.maxDistance = 5.2;
   controls.enablePan = false;
+  controls.minPolarAngle = 0.15;               // ◀ 新增：避免鏡頭穿過正上方死角
+  controls.maxPolarAngle = Math.PI / 2 - 0.05; // ◀ 新增：鎖定在水平線以上，絕不會轉到底座與桌面下方
   controls.autoRotate = true;
   controls.autoRotateSpeed = 1.0;
   controls.target.set(0, 0.58, 0);
