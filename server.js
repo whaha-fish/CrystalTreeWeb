@@ -17,6 +17,7 @@ if (!process.env.MONGO_URI || !process.env.JWT_SECRET) {
 }
 
 const app = express();
+app.set('trust proxy', 1); // 讓 Express 正確辨識 Render 傳來的 HTTPS 協定
 app.disable('x-powered-by');
 
 // 基礎 HTTP 安全標頭防護
