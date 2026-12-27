@@ -6,7 +6,9 @@
   "scripts": {
     "server": "node --watch server.js",
     "client": "npm --prefix client run dev",
-    "dev": "concurrently -n \"BACKEND,FRONTEND\" -c \"cyan,green\" \"npm run server\" \"npm run client\""
+    "dev": "concurrently -n \"BACKEND,FRONTEND\" -c \"cyan,green\" \"npm run server\" \"npm run client\"",
+    "start": "node server.js",
+    "build": "npm install && cd client && npm install && npm run build"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
