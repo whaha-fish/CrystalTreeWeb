@@ -128,18 +128,19 @@ const init = () => {
 
   rebuildSpecimen();
 
-  const clock = new THREE.Clock();
-  const animate = () => {
+  const timer = new THREE.Timer();
+  const animate = (timestamp) => {
     animId = requestAnimationFrame(animate);
-    const dt = clock.getDelta();
-    const elapsed = clock.getElapsedTime();
-
+    timer.update(timestamp);
+    const dt = timer.getDelta();
+    const elapsed = timer.getElapsed();
+  
     if (specimenGroup && props.seedInfo) {
       const targetScale = 0.24 + (props.percent / 100) * 0.76;
       currentDisplayScale += (targetScale - currentDisplayScale) * Math.min(1, dt * 6);
       specimenGroup.scale.setScalar(currentDisplayScale);
     }
-
+  
     if (sparkleGroup) {
       sparkleGroup.visible = props.isReady && Boolean(props.seedInfo);
       if (sparkleGroup.visible) {
@@ -153,7 +154,7 @@ const init = () => {
         });
       }
     }
-
+  
     controls.update();
     renderer.render(scene, camera);
   };

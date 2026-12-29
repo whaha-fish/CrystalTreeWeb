@@ -238,7 +238,7 @@ const initThree = () => {
   renderer.setSize(width, height);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   canvasContainer.value.appendChild(renderer.domElement);
 
   controls = new OrbitControls(camera, renderer.domElement);
@@ -270,15 +270,16 @@ const initThree = () => {
   rebuildRoomStructure();
   rebuildFurnitureMeshes();
 
-  const clock = new THREE.Clock();
-  const animate = () => {
+  const timer = new THREE.Timer();
+  const animate = (timestamp) => {
     animId = requestAnimationFrame(animate);
-    const dt = clock.getDelta();
-    const elapsed = clock.getElapsedTime();
-
+    timer.update(timestamp);
+    const dt = timer.getDelta();
+    const elapsed = timer.getElapsed();
+  
     updateSkyAnimations(dt, elapsed);
     updateFloatingActionPosition();
-
+  
     controls.update();
     renderer.render(scene, camera);
   };
