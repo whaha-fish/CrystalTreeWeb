@@ -473,19 +473,21 @@
               <img
                 v-if="seed.thumbnailUrl"
                 :src="seed.thumbnailUrl"
+                class="flex-shrink-0"
                 style="width: 44px; height: 44px; object-fit: contain; border-radius: 8px; background: rgba(255,255,255,0.05);"
               />
               <div>
                 <div class="fw-bold" :style="{ color: seed.color }">
-                  {{ seed.category === 'crystal' ? '💎' : '🍄' }} {{ seed.name }}
+                  <span v-if="!seed.thumbnailUrl">{{ seed.category === 'crystal' ? '💎' : '🍄' }} </span>{{ seed.name }}
                 </div>
-                <div class="small text-secondary mt-1">
-                  成長時間：{{ seed.durationSeconds }} 秒 ｜ 收穫：<span class="text-warning">✦ {{ seed.reward }}</span>
+                <div class="small text-secondary mt-1 d-flex flex-wrap align-items-center gap-1">
+                  <span class="text-nowrap">成長時間：{{ seed.durationSeconds }} 秒</span>
+                  <span class="text-nowrap">｜ 收穫：<span class="text-warning">✦ {{ seed.reward }}</span></span>
                 </div>
               </div>
             </div>
             <button
-              class="btn btn-sm btn-outline-warning rounded-pill px-3 text-nowrap"
+              class="btn btn-sm btn-outline-warning rounded-pill px-3 text-nowrap flex-shrink-0"
               :disabled="isProcessing || (userInfo && userInfo.coins < seed.cost)"
               @click="handlePlant(seed.id)"
             >
