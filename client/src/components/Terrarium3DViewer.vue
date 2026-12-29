@@ -207,7 +207,7 @@ const rebuildSpecimen = () => {
   specimenLight.color.copy(col);
   specimenLight.intensity = props.isReady ? 2.4 : 0.9;
 
-  if (props.seedInfo.modelUrl) {
+ if (props.seedInfo.modelUrl) {
     gltfLoader.load(
       props.seedInfo.modelUrl,
       (gltf) => {
@@ -227,69 +227,12 @@ const rebuildSpecimen = () => {
         specimenGroup.add(model);
       },
       undefined,
-      () => buildFallbackSpecimen(col)
+      (err) => {
+        console.warn('培養皿模型載入失敗:', props.seedInfo.modelUrl, err);
+      }
     );
   } else {
-    buildFallbackSpecimen(col);
-  }
-};
-
-const buildFallbackSpecimen = (col) => {
-  if (!props.seedInfo) return;
-  if (props.seedInfo.category === 'crystal') {
-    const mat = new THREE.MeshPhysicalMaterial({
-      color: col,
-      emissive: col,
-      emissiveIntensity: props.isReady ? 0.95 : 0.35,
-      roughness: 0.18,
-      transparent: true,
-      opacity: 0.88,
-      flatShading: true
-    });
-    const configs = [
-      { x: 0, z: 0, h: 0.78, r: 0.12, rx: 0, rz: 0 },
-      { x: -0.15, z: 0.08, h: 0.52, r: 0.08, rx: 0.18, rz: 0.22 },
-      { x: 0.16, z: -0.06, h: 0.56, r: 0.085, rx: -0.15, rz: -0.2 },
-      { x: 0.05, z: 0.16, h: 0.42, r: 0.07, rx: 0.24, rz: -0.1 }
-    ];
-    configs.forEach((c) => {
-      const g = new THREE.Group();
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(c.r * 0.88, c.r, c.h * 0.72, 6), mat);
-      shaft.position.y = (c.h * 0.72) / 2;
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(c.r * 0.88, c.h * 0.28, 6), mat);
-      tip.position.y = c.h * 0.72 + (c.h * 0.28) / 2;
-      g.add(shaft, tip);
-      g.position.set(c.x, 0, c.z);
-      g.rotation.set(c.rx, 0, c.rz);
-      specimenGroup.add(g);
-    });
-  } else {
-    const capMat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.45 });
-    const stemMat = new THREE.MeshStandardMaterial({ color: 0xe6e1d6, roughness: 0.7 });
-    const spotMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      emissive: col,
-      emissiveIntensity: props.isReady ? 2.2 : 1.0,
-      toneMapped: false
-    });
-    const mushConfigs = [
-      { x: 0, z: 0, h: 0.5, r: 0.23, rz: 0 },
-      { x: -0.19, z: 0.1, h: 0.32, r: 0.15, rz: 0.2 },
-      { x: 0.18, z: -0.08, h: 0.36, r: 0.17, rz: -0.18 }
-    ];
-    mushConfigs.forEach((m) => {
-      const g = new THREE.Group();
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(m.r * 0.22, m.r * 0.32, m.h, 10), stemMat);
-      stem.position.y = m.h / 2;
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(m.r, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), capMat);
-      cap.position.y = m.h * 0.92;
-      const spot = new THREE.Mesh(new THREE.SphereGeometry(m.r * 0.16, 8, 8), spotMat);
-      spot.position.set(0, m.h * 0.92 + m.r * 0.95, 0);
-      g.add(stem, cap, spot);
-      g.position.set(m.x, 0, m.z);
-      g.rotation.z = m.rz;
-      specimenGroup.add(g);
-    });
+    console.warn('此品種尚未上傳 3D 模型 (modelUrl 為空):', props.seedInfo.name);
   }
 };
 

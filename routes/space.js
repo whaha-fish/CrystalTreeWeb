@@ -7,33 +7,7 @@ const { isNonEmptyString } = require('../utils/security');
 const router = express.Router();
 
 const DEFAULT_SEEDS = {
-  star_crystal: {
-    id: 'star_crystal',
-    name: '星光碎晶核',
-    category: 'crystal',
-    cost: 20,
-    reward: 45,
-    durationSeconds: 15,
-    color: '#69d28c'
-  },
-  mint_fungus: {
-    id: 'mint_fungus',
-    name: '月光發光菌',
-    category: 'mushroom',
-    cost: 40,
-    reward: 95,
-    durationSeconds: 60,
-    color: '#8ab4f8'
-  },
-  rose_cluster: {
-    id: 'rose_cluster',
-    name: '緋紅玫瑰晶簇',
-    category: 'crystal',
-    cost: 80,
-    reward: 200,
-    durationSeconds: 180,
-    color: '#d896b8'
-  }
+  
 };
 
 // 計算下一個培養皿價格（起始 1600，買越多越貴，上限 6000）
