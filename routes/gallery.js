@@ -1,23 +1,26 @@
 const express = require('express');
 const multer = require('multer');
 const path = require('path');
-const fs = require('fs');
 const crypto = require('crypto');
+const cloudinary = require('cloudinary').v2;
 const Artwork = require('../models/Artwork');
 const User = require('../models/User');
 const authMiddleware = require('../middleware/authMiddleware');
 const {
   safeUnlinkUpload,
-  cleanupTempFiles,
   isValidObjectId,
   isNonEmptyString
 } = require('../utils/security');
 
 const router = express.Router();
 
-const uploadDir = path.join(__dirname, '../public/uploads');
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
+// 若有設定 CLOUDINARY_URL，套件會自動套用；若沒有則嘗試讀取分開的三個變數
+if (!process.env.CLOUDINARY_URL && process.env.CLOUDINARY_CLOUD_NAME) {
+  cloudinary.config({
+    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+    api_key: process.env.CLOUDINARY_API_KEY,
+    api_secret: process.env.CLOUDINARY_API_SECRET
+  });
 }
 
 // 僅允許點陣圖格式（刻意排除 SVG，防止上傳惡意腳本觸發 XSS）
@@ -30,17 +33,9 @@ const ALLOWED_IMAGE_MIME = {
 const ALLOWED_IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif']);
 const ALLOWED_CATEGORIES = new Set(['原創插畫', '奇幻場景', '角色設定', '日常速寫']);
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadDir),
-  filename: (req, file, cb) => {
-    const ext = ALLOWED_IMAGE_MIME[file.mimetype] || '.png';
-    const randomPart = crypto.randomBytes(4).toString('hex');
-    cb(null, `art_${req.userId}_${Date.now()}_${randomPart}${ext}`);
-  }
-});
-
+// 改用記憶體暫存，不再寫入本機 /uploads
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 }, // 單張最大 10MB
   fileFilter: (req, file, cb) => {
     const ext = path.extname(file.originalname || '').toLowerCase();
@@ -51,6 +46,33 @@ const upload = multer({
     }
   }
 });
+
+// 將 Buffer 串流上傳至 Cloudinary
+function uploadToCloudinary(fileBuffer, options = {}) {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: 'works',
+        resource_type: 'image',
+        ...options
+      },
+      (error, result) => {
+        if (error) return reject(error);
+        resolve(result);
+      }
+    );
+    stream.end(fileBuffer);
+  });
+}
+
+// 從 Cloudinary 網址擷取 public_id（供刪除圖片使用，不需額外改動資料庫欄位）
+function extractCloudinaryPublicId(imageUrl) {
+  if (typeof imageUrl !== 'string' || !imageUrl.includes('res.cloudinary.com')) {
+    return null;
+  }
+  const match = imageUrl.match(/\/upload\/(?:v\d+\/)?(.+)\.[^/.]+$/);
+  return match ? match[1] : null;
+}
 
 // 1. 取得目前使用者的所有畫作: GET /api/gallery
 router.get('/', authMiddleware, async (req, res) => {
@@ -76,6 +98,8 @@ router.post('/upload', authMiddleware, (req, res) => {
       return res.status(400).json({ message: '圖片上傳格式錯誤' });
     }
 
+    let uploadedPublicId = null;
+
     try {
       if (!req.file) {
         return res.status(400).json({ message: '請選擇要上傳的畫作圖片！' });
@@ -83,16 +107,13 @@ router.post('/upload', authMiddleware, (req, res) => {
 
       const { title, category, story } = req.body;
       if (!isNonEmptyString(title, 80)) {
-        cleanupTempFiles(req.file.path);
         return res.status(400).json({ message: '請填寫 1 至 80 字元的作品名稱！' });
       }
       if (story !== undefined && typeof story !== 'string') {
-        cleanupTempFiles(req.file.path);
         return res.status(400).json({ message: '創作故事格式不正確' });
       }
       const cleanStory = (story || '').trim();
       if (cleanStory.length > 2000) {
-        cleanupTempFiles(req.file.path);
         return res.status(400).json({ message: '創作故事不可超過 2000 字元' });
       }
 
@@ -101,17 +122,23 @@ router.post('/upload', authMiddleware, (req, res) => {
           ? category.trim()
           : '原創插畫';
 
-      // 計算圖片 SHA-256 雜湊值檢查是否重複上傳
-      const fileBuffer = fs.readFileSync(req.file.path);
-      const imageHash = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+      // 直接使用記憶體中的 buffer 計算 SHA-256 雜湊值檢查是否重複上傳
+      const imageHash = crypto.createHash('sha256').update(req.file.buffer).digest('hex');
 
       const duplicateArt = await Artwork.findOne({ userId: req.userId, imageHash });
       if (duplicateArt) {
-        cleanupTempFiles(req.file.path);
         return res.status(400).json({
           message: `⚠️ 你已經上傳過相同的圖片囉（作品：「${duplicateArt.title}」），請勿重複上傳！`
         });
       }
+
+      // 通過所有驗證後，才上傳至 Cloudinary 的 works 資料夾
+      const randomPart = crypto.randomBytes(4).toString('hex');
+      const uploadResult = await uploadToCloudinary(req.file.buffer, {
+        public_id: `art_${req.userId}_${Date.now()}_${randomPart}`
+      });
+      uploadedPublicId = uploadResult.public_id;
+      const imageUrl = uploadResult.secure_url;
 
       let earnedCoins = 30;
       if (cleanCategory) earnedCoins += 15;
@@ -120,8 +147,6 @@ router.post('/upload', authMiddleware, (req, res) => {
       } else if (cleanStory.length > 0) {
         earnedCoins += 15;
       }
-
-      const imageUrl = `/uploads/${req.file.filename}`;
 
       const newArtwork = new Artwork({
         userId: req.userId,
@@ -141,7 +166,9 @@ router.post('/upload', authMiddleware, (req, res) => {
       );
       if (!updatedUser) {
         await newArtwork.deleteOne();
-        cleanupTempFiles(req.file.path);
+        if (uploadedPublicId) {
+          await cloudinary.uploader.destroy(uploadedPublicId).catch(() => {});
+        }
         return res.status(404).json({ message: '找不到使用者' });
       }
 
@@ -150,7 +177,9 @@ router.post('/upload', authMiddleware, (req, res) => {
         coins: updatedUser.coins
       });
     } catch (err) {
-      cleanupTempFiles(req.file?.path);
+      if (uploadedPublicId) {
+        await cloudinary.uploader.destroy(uploadedPublicId).catch(() => {});
+      }
       console.error('上傳畫作錯誤:', err);
       res.status(500).json({ message: '上傳失敗，請稍後再試' });
     }
@@ -167,7 +196,16 @@ router.delete('/:id', authMiddleware, async (req, res) => {
     const artwork = await Artwork.findOne({ _id: req.params.id, userId: req.userId });
     if (!artwork) return res.status(404).json({ message: '找不到該作品' });
 
-    safeUnlinkUpload(artwork.imageUrl);
+    const publicId = extractCloudinaryPublicId(artwork.imageUrl);
+    if (publicId) {
+      await cloudinary.uploader.destroy(publicId).catch((err) => {
+        console.error('刪除 Cloudinary 圖片失敗:', err);
+      });
+    } else {
+      // 保留舊的 /uploads/ 本機檔案刪除相容性
+      safeUnlinkUpload(artwork.imageUrl);
+    }
+
     await artwork.deleteOne();
 
     res.json({ deletedId: req.params.id });
